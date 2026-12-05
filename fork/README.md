@@ -1,6 +1,6 @@
 # Xournal++ Notebook Sidebar(fork)
 
-给 Xournal++ 加一个 OneNote 式的**笔记本 → 分区 → 页面**侧栏,并在当前页下挂**页内标题目录**,点击按 y 坐标跳转。
+给 Xournal++ 加一个 OneNote 式的**笔记本 → 分区 → 页面**侧栏,在当前页下挂**页内标题目录**(点击按 y 坐标跳转),并给笔记本/分区**自动配色**。
 
 - 基线版本:**Xournal++ 1.3.8**
 - 构建环境:**MSYS2 UCRT64**(官方文档写的 mingw64 是错的,见 `docs/03-build-environment.md`)
@@ -31,9 +31,9 @@ C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts
 |---|---|
 | `src/core/gui/sidebar/notebook/SidebarNotebook.{h,cpp}` | **新增**,侧栏标签 |
 | `src/core/gui/sidebar/Sidebar.cpp` | `initTabs()` 加 1 行 |
-| `src/CMakeLists.txt` | 加 1 个 `.cpp` |
+| `src/core/CMakeLists.txt` | **不改**:`file(GLOB_RECURSE)` 自动收录,重跑 `configure.sh` 即可 |
 
-只碰这三处,是刻意的:上游每次发版 rebase 的冲突面能控制在个位数行。
+只碰这两处,是刻意的:上游每次发版 rebase 的冲突面能控制在个位数行。
 
 ## 文档索引
 
@@ -43,6 +43,7 @@ C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts
 | `docs/02-sidebar-change-plan.md` | 改动清单、P1 代码骨架、验收标准、风险 |
 | `docs/03-build-environment.md` | MSYS2/UCRT64 安装与踩坑记录 |
 | `docs/04-verified-facts.md` | 已从源码确认的 API 事实 + 未验证清单 |
+| `docs/05-progress.md` | 进度日志、待办与下一个卡点 |
 
 ## Git
 

@@ -62,7 +62,7 @@ Xournal++ 没有 Markdown 渲染层,`## 标题` 会原样显示成五个字符�
 | 文件 | 改动 | 行数 |
 |---|---|---|
 | `src/core/gui/sidebar/Sidebar.cpp` | `initTabs()` 里 `addTab(std::make_unique<SidebarNotebook>(this->control));` | +1 |
-| `src/CMakeLists.txt` | 源文件列表加入新 `.cpp` | +2 |
+| `src/core/CMakeLists.txt` | **不需要改**:`:4` 是 `file(GLOB_RECURSE xournalpp_sources *.cpp *.h)`,新增 `.cpp` 重跑 `configure.sh` 即被收入 | 0 |
 | `src/core/control/settings/Settings.*` | (P4,可选)记住根目录 | ~30 |
 
 ---
@@ -88,7 +88,11 @@ virtual void selectPageNr(size_t page, size_t pdfPage);  // 有默认实现
 ```cpp
 // SidebarNotebook.h
 #pragma once
+#include <string>
+
 #include <gtk/gtk.h>
+
+#include "gui/IconNameHelper.h"
 #include "gui/sidebar/AbstractSidebarPage.h"
 
 class SidebarNotebook: public AbstractSidebarPage {
@@ -99,22 +103,26 @@ public:
     void enableSidebar() override {}
     void disableSidebar() override {}
     void layout() override {}
-    std::string getName() override { return "Notebook"; }
-    std::string getIconName() override { return "xopp-page"; }
+    std::string getName() override { return _("Notebook"); }
+    std::string getIconName() override { return this->iconNameHelper.iconName("sidebar-page-preview"); }
     bool hasData() override { return true; }   // 始终可见
     GtkWidget* getWidget() override { return root; }
 
 private:
     GtkWidget* root = nullptr;
+    IconNameHelper iconNameHelper;
 };
 ```
 
 ```cpp
 // SidebarNotebook.cpp
 #include "SidebarNotebook.h"
-#include "control/Control.h"
 
-SidebarNotebook::SidebarNotebook(Control* control): AbstractSidebarPage(control) {
+#include "control/Control.h"
+#include "util/i18n.h"
+
+SidebarNotebook::SidebarNotebook(Control* control):
+        AbstractSidebarPage(control), iconNameHelper(control->getSettings()) {
     root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_box_append(GTK_BOX(root), gtk_label_new("Notebook sidebar placeholder"));
     gtk_widget_show_all(root);
@@ -128,7 +136,9 @@ SidebarNotebook::SidebarNotebook(Control* control): AbstractSidebarPage(control)
 addTab(std::make_unique<SidebarNotebook>(this->control));   // 放在 initTabs 最前
 ```
 
-> ⚠️ `getIconName()` 必须是主题里存在的图标名,否则按钮空白。先用 `"xopp-page"`(Xournal++ 自带图标集);列表见 `share/xournalpp/ui/iconsColor-light/`。
+> ⚠️ **已验证(2026-12-05)**:`"xopp-page"` 在 1.3.8 图标集里**不存在**(只有 `xopp-page-add` / `-delete` / `-spinner` / `-annotated-next`),直接返回它会得到空白按钮。
+> 正确做法:成员 `IconNameHelper`(`control->getSettings()` 构造),`iconName("xxx")` 会拼成 `xopp-xxx` 并回退到 stock 主题;`"sidebar-page-preview"` 对应的 `xopp-sidebar-page-preview.svg` 已确认在 `ui/iconsColor-{light,dark}` 与 `ui/iconsLucide-{light,dark}` 四套里都存在,可直接复用。
+> 若要专用图标,需新增 `xopp-sidebar-notebook.svg` 并同时补四套主题目录,否则暗色/亮色会缺图。
 
 ---
 
@@ -190,15 +200,52 @@ control->getWindow()->getLayout()->scrollAbs(x, t->getY());
 
 ---
 
-## 6. CMake 变更
+## 5.5 P2.5:自动配色(笔记本 / 分区)
 
-在 `src/CMakeLists.txt` 的源文件列表中加:
+### 语义(对齐 OneNote)
+
+| 层级 | 颜色归属 | 显示 |
+|---|---|---|
+| 笔记本 | 文件夹自己的颜色 | 行首色点 + 名称,略加粗 |
+| 分区 | 文件夹自己的颜色,与同层其他分区不重复 | 行首色点 |
+| 页面 | 不单独存色,**继承所属分区** | 图标着色弱化,不抢视觉 |
+
+### 自动分配规则
+
+1. 首次扫到某文件夹(笔记本或分区)时,从调色板取**同层未使用**的第一个颜色,写入配色存储。
+2. **禁止**用「序号 % N」或「遍历顺序取模」:插入一个新分区会让后面所有分区整体变色。
+3. 颜色一旦分配就固定;重命名/移动后的行为必须显式定义:路径键方案下会丢色(回落为重新自动分配),可接受但要写清;要保色就得引入稳定 ID 或标记文件,记为后续增强。
+4. 右键菜单提供「更改颜色」「重新自动配色(本层)」。
+5. 深色主题下色点要可见:色点用 `GtkCellRendererPixbuf` + 自绘/圆角 CSS,不要直接拿饱和笔色填满整行。
+
+### 调色板
+
+- 优先复用 `palettes/*.gpl`(`xournal.gpl` / `xournalpp.gpl`),保证与笔色一致;
+- 若饱和度过高不适合做色标,在 `fork/` 下自带 `notebook-palette.gpl`(柔和色),并在 README 说明理由;
+- 解析走现有 `.gpl` 读取逻辑,不要自造格式。
+
+### 存储(决策 D6,详见 01-requirements)
+
+- **不改 `.xopp`**(沿用 D2);
+- 配置目录下一个 JSON:`notebook-colors.json`,与 `Settings::getSettingsFile()` 同目录(取其 `parent_path()`);
+- 键 = 相对根目录的路径,统一 `/` 分隔、Windows 下大小写归一;值 = `{ "color": "#RRGGBB" }`;
+- 写盘失败不能影响侧栏显示:内存里先有颜色,落盘失败只记日志。
+
+---
+
+## 6. CMake 变更:**不需要改任何 CMakeLists**
+
+`src/core/CMakeLists.txt:4` 是:
 
 ```cmake
-    core/gui/sidebar/notebook/SidebarNotebook.cpp
+file(GLOB_RECURSE xournalpp_sources *.cpp *.h)
 ```
 
-(只加 `.cpp`;头文件不必列出,除非项目显式要求。)
+`src/CMakeLists.txt` 只负责 `add_executable(xournalpp ...)` 与链接 `xoj::core`,不列源文件。因此:
+
+- 新增 `SidebarNotebook.cpp` 后,**重跑 `fork/scripts/configure.sh`**(glob 在 configure 阶段展开),再 `build.sh`;
+- 只跑 `build.sh` 不会发现新文件,表现为「链接不到符号」或「标签没出现」,别误判成代码问题;
+- 头文件同样由 glob 收集,无需登记。
 
 ---
 
@@ -230,6 +277,8 @@ control->getWindow()->getLayout()->scrollAbs(x, t->getY());
 | 4 | 页内标题 | 当前文档的 26/20/15pt 文字出现在树里,缩进正确 |
 | 5 | 跳转 | 点击标题后视口停在那个 y 附近(误差 < 半页) |
 | 6 | 实时性 | 改字号或移动文字后再点一下,树内容跟着变 |
+| 7 | 自动配色 | 新建分区后自动得到同层未用色,重启后不变 |
+| 8 | 配色持久化 | `notebook-colors.json` 写入配置目录,删掉后能重新自动分配 |
 
 ---
 
@@ -240,4 +289,6 @@ control->getWindow()->getLayout()->scrollAbs(x, t->getY());
 | `scrollAbs` 坐标偏移语义 | 跳转位置不准 | P1 加调试输出实测校正 |
 | 字号判定误伤正文 | 目录里混入正文 | 三档精确匹配 + 长度/单行过滤;后续可加"前缀标记"作可选加固 |
 | 打开新文件时未保存确认 | 数据丢失 | `Control::openFile` 传 `forceOpen=false`,沿用原生确认流程 |
-| 上游更新冲突 | 维护成本 | 改动集中在 1 个新目录 + 1 行 + 2 行 CMake,rebase 成本低 |
+| 新增 `.cpp` 后没重跑 configure | 新标签不出现/链接报错,误判为代码 bug | 固定流程 configure → build;文档已标注(GLOB 非 CONFIGURE_DEPENDS) |
+| 配色键用路径,重命名后丢色 | 用户觉得"颜色乱跳" | 文档写明行为;后续可换稳定 ID(NDJSON 映射) |
+| 上游更新冲突 | 维护成本 | 改动集中在 1 个新目录 + 1 行 `initTabs`,无 CMake 改动,rebase 成本低 |

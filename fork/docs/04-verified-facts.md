@@ -44,6 +44,31 @@
 |---|---|
 | `Control::openFile(fs::path, callback<bool>, int scrollToPage, bool forceOpen)` | `applib_openFile` 实现 |
 
+## 构建(2026-12-05 新增)
+
+| 事实 | 出处 |
+|---|---|
+| core 源码是 **glob 收集**:`file(GLOB_RECURSE xournalpp_sources *.cpp *.h)` | `src/core/CMakeLists.txt:4` |
+| `src/CMakeLists.txt` 只 `add_executable(xournalpp exe/Xournalpp.cpp)`,**不列 core 源文件** | `src/CMakeLists.txt:89` |
+| 因此新增 `.cpp` **不需要改 CMake**,但必须**重跑 configure**(glob 在 configure 阶段展开,非 `CONFIGURE_DEPENDS`) | 同上 |
+| 安装布局必须 `cmake --install build --prefix install`,构建树直接跑缺 `ui/toolbar.ini` | `docs/05-progress.md` P0 记录 |
+
+## 图标(2026-12-05 新增)
+
+| 事实 | 出处 |
+|---|---|
+| `IconNameHelper::iconName(s)` → `"xopp-" + s`,若设置允许 stock 且主题有该 stock 图标则用 stock 名 | `gui/IconNameHelper.cpp:11-17` |
+| 侧栏现有标签通过成员初始化:`iconNameHelper(control->getSettings())` | `previews/page/SidebarPreviewPages.cpp:25-26` |
+| `xopp-page.svg` **不存在**(只有 `xopp-page-add/-delete/-spinner/-annotated-next`) | `ui/iconsColor-*/hicolor/scalable/actions/` |
+| `xopp-sidebar-page-preview.svg` 在 4 套主题(iconsColor/iconsLucide × light/dark)均存在,可作为 P1 的临时图标 | 同上 |
+| 新增专用图标需同时补 4 套主题目录,否则某一主题下空白 | 同上 |
+
+## 配置目录(2026-12-05 新增)
+
+| 事实 | 出处 |
+|---|---|
+| `Settings::getSettingsFile()` 返回设置文件路径,其 `parent_path()` 即配置目录(配色 JSON 放这里) | `control/settings/Settings.h:615` |
+
 ## 插件系统(旧的插件路线留档)
 
 | 事实 | 出处 |
