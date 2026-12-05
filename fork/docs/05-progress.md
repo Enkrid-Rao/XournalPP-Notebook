@@ -31,7 +31,7 @@
 
 ## 2026-12-05 — **A1 通过:in-place 自动保存**
 
-- 提交:A1 in-place autosave with one-generation `.bak`(见本轮 commit;文档 hash 在后续 hygiene commit 补齐)。
+- 提交:`0ee1635` A1 in-place autosave with one-generation `.bak`。
 - `AutosaveJob.cpp`:
   - 有路径:`<doc>.xopp` → `<doc>.xopp.bak`(覆盖一代)→ `<doc>.xopp~` → `safeRenameFile` 覆盖;
     成功后 `UndoRedoHandler::documentSaved()`,不调用 `setLastAutosaveFile(doc)`。
