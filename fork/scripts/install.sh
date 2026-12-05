@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source fork/scripts/env.sh
+cmake --build build --target translations
 cmake --install build --prefix "$PWD/install"
 echo "---- installed ----"
 ls -la install/bin/xournalpp.exe
