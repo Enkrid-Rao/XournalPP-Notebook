@@ -99,6 +99,8 @@ private:
     void saveExpansionState();
     void scheduleExpansionSave();
     static gboolean onExpansionSaveTick(gpointer data);
+    void updateMetaVisibility(int width);
+    static void onRootSizeAllocate(GtkWidget* widget, GdkRectangle* allocation, SidebarNotebook* self);
     void applySearchFilter();
     void clearSearchFilter();
     void focusSearchEntry();
@@ -149,6 +151,7 @@ private:
     GtkWidget* headerDot = nullptr;
     GtkWidget* headerLabel = nullptr;
     GtkWidget* headerCollapseButton = nullptr;
+    GtkWidget* notebooksLabel = nullptr;
     GtkWidget* searchEntry = nullptr;
     GtkWidget* searchResultsLabel = nullptr;
     GtkWidget* hint = nullptr;
@@ -174,6 +177,8 @@ private:
     std::set<std::string> expandedFolders;
     /// path-key -> row; used to highlight the current document.
     std::map<std::string, GtkWidget*> pageRows;
+    std::vector<GtkWidget*> metaLabels;
+    bool metaVisible = true;
     /// path-key -> row widgets; used to re-apply expansion state after a rebuild.
     std::map<std::string, FolderRow> folderWidgets;
     GtkWidget* selectedRow = nullptr;

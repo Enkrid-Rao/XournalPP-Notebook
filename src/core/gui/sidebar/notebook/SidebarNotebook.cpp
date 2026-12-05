@@ -74,6 +74,17 @@ auto fileNameUtf8(const fs::path& path) -> std::string {
     return std::string(char_cast(path.filename().u8string()));
 }
 
+auto relativeUtf8(const fs::path& path, const fs::path& root) -> std::string {
+    std::error_code ec;
+    fs::path relative = fs::relative(path, root, ec);
+    if (ec || relative.empty()) {
+        relative = path.lexically_relative(root);
+    }
+    if (relative.empty()) {
+        relative = path.filename();
+    }
+    return std::string(char_cast(relative.generic_u8string()));
+}
 auto absoluteUtf8(const fs::path& path) -> std::string {
     std::error_code ec;
     fs::path abs = fs::absolute(path, ec);
@@ -168,84 +179,82 @@ auto plural(int count, const char* singular, const char* pluralWord) -> std::str
 /// style context. It is never added to the screen, so other sidebar tabs are untouched.
 auto buildThemeCss(bool dark) -> std::string {
     const char* fg = dark ? "#E6EDF3" : "#1F2328";
-    const char* fgH2 = dark ? "rgba(230,237,243,0.82)" : "rgba(31,35,40,0.82)";
-    const char* fgH3 = dark ? "rgba(230,237,243,0.62)" : "rgba(31,35,40,0.62)";
-    const char* dim = dark ? "rgba(230,237,243,0.61)" : "rgba(31,35,40,0.61)";
+    const char* fgH2 = dark ? "rgba(230,237,243,0.86)" : "rgba(31,35,40,0.86)";
+    const char* fgH3 = dark ? "rgba(230,237,243,0.68)" : "rgba(31,35,40,0.68)";
+    const char* dim = dark ? "rgba(230,237,243,0.65)" : "rgba(31,35,40,0.65)";
     const char* accent = dark ? "#58A6FF" : "#1F6FEB";
-    const char* hover = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)";
-    const char* selected = dark ? "rgba(88,166,255,0.18)" : "rgba(31,111,235,0.14)";
-    const char* line = dark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
-    const char* headerTint = dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
+    const char* hover = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)";
+    const char* selected = dark ? "rgba(88,166,255,0.16)" : "#EDF2FE";
+    const char* line = dark ? "rgba(255,255,255,0.10)" : "#E6E9EE";
+    const char* searchBg = dark ? "#232426" : "#FAFAFB";
+    const char* searchBorder = dark ? "#33363A" : "#E3E6EB";
+    const char* sectionColor = dark ? "#8B939E" : "#98A2B3";
+    const char* badgeBorder = dark ? "#4A4D52" : "#C9CED6";
 
     std::string css;
     css += ".lw-notebook { background-color: transparent; }\n";
-    css += ".lw-notebook .lw-header { min-height: 30px; padding: 0 8px; background-color: " +
-           std::string(headerTint) + "; border-bottom: 1px solid " + std::string(line) + "; }\n";
+    css += ".lw-notebook .lw-header { min-height: 32px; padding: 0 8px; }\n";
     css += ".lw-notebook .lw-header .lw-title { font-size: 13px; font-weight: 600; color: " + std::string(fg) + "; }\n";
     css += ".lw-notebook .lw-header button, .lw-notebook .lw-footer button { min-width: 24px; min-height: 24px; "
            "padding: 0; margin: 0; border-width: 0; background-color: transparent; }\n";
     css += ".lw-notebook .lw-header button:hover, .lw-notebook .lw-footer button:hover { background-color: " +
-           std::string(hover) + "; border-radius: 7px; }\n";
+           std::string(hover) + "; border-radius: 6px; }\n";
     css += ".lw-notebook .lw-hint { font-size: 12px; color: " + std::string(dim) + "; padding: 12px; }\n";
-    css += ".lw-notebook .lw-search { min-height: 28px; margin: 6px 8px; border-radius: 7px; }\n";
+    css += ".lw-notebook .lw-search { min-height: 30px; margin: 8px; border: 1px solid " + std::string(searchBorder) +
+           "; border-radius: 7px; background-color: " + std::string(searchBg) + "; }\n";
+    css += ".lw-notebook .lw-search entry { background-color: transparent; border-width: 0; box-shadow: none; }\n";
     css += ".lw-notebook .lw-search-results { font-size: 11px; color: " + std::string(dim) +
-           "; opacity: 0.6; margin: 0 8px 4px 8px; }\n";
+           "; opacity: 0.65; margin: 0 8px 4px 8px; }\n";
     css += ".lw-notebook scrolledwindow { border-width: 0; }\n";
     css += ".lw-notebook list { background-color: transparent; }\n";
-    css += ".lw-notebook .lw-tree { margin: 6px; }\n";
-    css += ".lw-notebook .lw-footer { min-height: 32px; padding: 0 8px; }\n";
-    css += ".lw-notebook .lw-meta { font-size: 11px; color: " + std::string(dim) + "; opacity: 0.6; }\n";
+    css += ".lw-notebook .lw-tree { margin: 0 8px 8px 8px; }\n";
+    css += ".lw-notebook .lw-footer { min-height: 34px; padding: 0 8px; }\n";
+    css += ".lw-notebook .lw-meta { font-size: 11px; color: " + std::string(dim) + "; opacity: 0.65; }\n";
     css += ".lw-notebook .lw-row { background-color: transparent; margin: 0; padding: 0; border-width: 0; }\n";
     css += ".lw-notebook list > row { margin: 0; padding: 0; border-width: 0; }\n";
     css += ".lw-notebook .lw-child-list { margin: 0; padding: 0; }\n";
     css += ".lw-notebook .lw-row-children { margin: 0; padding: 0; }\n";
-    css += ".lw-notebook .lw-row-header { min-height: 30px; border-left: 3px solid transparent; border-radius: 7px; "
-           "padding: 0 8px 0 5px; margin-bottom: 2px; transition: background-color 120ms ease-out; }\n";
+    css += ".lw-notebook .lw-row-header { min-height: 34px; padding: 0 8px; border-radius: 6px; "
+           "transition: background-color 120ms ease-out; }\n";
     css += ".lw-notebook .lw-row-header:hover { background-color: " + std::string(hover) + "; }\n";
     css += ".lw-notebook row:selected { background-color: transparent; }\n";
     css += ".lw-notebook .lw-row-header.lw-selected { background-color: " + std::string(selected) +
-           "; border-left-color: " + std::string(accent) +
-           "; transition: background-color 160ms ease-out; }\n";
-    css += ".lw-notebook .lw-indent-0 { padding-left: 5px; }\n";
-    css += ".lw-notebook .lw-indent-14 { padding-left: 19px; }\n";
-    css += ".lw-notebook .lw-indent-28 { padding-left: 33px; }\n";
-    css += ".lw-notebook .lw-indent-42 { padding-left: 47px; }\n";
-    css += ".lw-notebook .lw-indent-56 { padding-left: 61px; }\n";
-    // Heading parent rows shift the header start left by 18px so the 12px chevron sits
-    // in the gutter and the badge/label stay on the page text column (28/42/56).
-    css += ".lw-notebook .lw-indent-10 { padding-left: 15px; }\n";
-    css += ".lw-notebook .lw-indent-24 { padding-left: 29px; }\n";
-    css += ".lw-notebook .lw-indent-38 { padding-left: 43px; }\n";
-    css += ".lw-notebook .lw-label { font-size: 13px; color: " + std::string(fg) + "; }\n";
-    css += ".lw-notebook .lw-label-folder { font-weight: 600; }\n";
-    css += ".lw-notebook .lw-label-page { font-weight: 500; }\n";
-    css += ".lw-notebook .lw-label-h1 { font-weight: 700; }\n";
-    css += ".lw-notebook .lw-label-h2 { font-weight: 600; color: " + std::string(fgH2) + "; }\n";
-    css += ".lw-notebook .lw-label-h3 { font-weight: 500; color: " + std::string(fgH3) + "; }\n";
+           "; border-radius: 6px; box-shadow: none; }\n";
+    css += ".lw-notebook .lw-page-glyph { color: " + std::string(fg) + "; opacity: 0.55; }\n";
+    css += ".lw-notebook .lw-selected .lw-page-glyph { color: " + std::string(accent) + "; opacity: 1.0; }\n";
+    css += ".lw-notebook .lw-selected .lw-meta { color: " + std::string(accent) + "; opacity: 1.0; }\n";
     css += ".lw-notebook .lw-chevron { color: " + std::string(dim) + "; }\n";
-    css += ".lw-notebook .lw-page-glyph { color: " + std::string(dim) + "; }\n";
-    css += ".lw-notebook .lw-row-icon { color: " + std::string(dim) + "; }\n";
     css += ".lw-notebook .lw-heading-chevron { min-width: 12px; min-height: 12px; padding: 0; margin: 0; "
            "border-width: 0; background-color: transparent; }\n";
     css += ".lw-notebook .lw-dot { border-radius: 50%; }\n";
-
-    css += ".lw-notebook .lw-heading-section { margin: 8px 6px 6px 6px; border-top: 1px solid " +
-           std::string(line) + "; }\n";
-    css += ".lw-notebook .lw-section-header { min-height: 20px; padding: 4px 8px 4px 8px; margin-bottom: 4px; "
-           "font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: " +
-           std::string(dim) + "; opacity: 0.55; }\n";
+    // Row indents are total left padding: folder depth 0/1 -> 8/24, pages at folder depth+1 -> 24/40.
+    css += ".lw-notebook .lw-indent-8 { padding-left: 8px; }\n";
+    css += ".lw-notebook .lw-indent-24 { padding-left: 24px; }\n";
+    css += ".lw-notebook .lw-indent-40 { padding-left: 40px; }\n";
+    css += ".lw-notebook .lw-indent-12 { padding-left: 12px; }\n";
+    css += ".lw-notebook .lw-indent-38 { padding-left: 38px; }\n";
+    css += ".lw-notebook .lw-indent-56 { padding-left: 56px; }\n";
+    css += ".lw-notebook .lw-label { font-size: 13px; color: " + std::string(fg) + "; }\n";
+    css += ".lw-notebook .lw-label-folder { font-weight: 600; }\n";
+    css += ".lw-notebook .lw-label-page { font-weight: 500; }\n";
+    css += ".lw-notebook .lw-label-h1 { font-weight: 700; color: " + std::string(fg) + "; }\n";
+    css += ".lw-notebook .lw-label-h2 { font-weight: 600; color: " + std::string(fgH2) + "; }\n";
+    css += ".lw-notebook .lw-label-h3 { font-weight: 500; color: " + std::string(fgH3) + "; }\n";
+    css += ".lw-notebook .lw-kind-heading .lw-row-header { min-height: 30px; }\n";
+    css += ".lw-notebook .lw-section-label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; "
+           "color: " + std::string(sectionColor) + "; padding: 12px 6px 6px 6px; }\n";
+    css += ".lw-notebook .lw-heading-section { margin: 0 8px 8px 8px; border-top: 1px solid " + std::string(line) + "; }\n";
     css += ".lw-notebook .lw-empty-heading { font-size: 11px; color: " + std::string(dim) +
-           "; padding: 4px 8px 8px 8px; }\n";
-    css += ".lw-notebook .lw-heading-badge { min-width: 10px; min-height: 10px; border: 1px solid " +
-           std::string(line) + "; border-radius: 50%; font-size: 8px; font-weight: 700; color: " + std::string(dim) +
-           "; padding: 0; }\n";
-    css += ".lw-notebook .lw-heading-list { margin-top: 4px; }\n";
+           "; padding: 4px 6px 8px 6px; }\n";
+    css += ".lw-notebook .lw-heading-badge { min-width: 14px; min-height: 14px; border: 1px solid " +
+           std::string(badgeBorder) + "; border-radius: 50%; font-size: 9px; font-weight: 700; color: " +
+           std::string(dim) + "; padding: 0; }\n";
+    css += ".lw-notebook .lw-heading-list { margin-top: 0; }\n";
     css += ".lw-notebook .lw-force-hover { background-color: " + std::string(hover) + "; }\n";
     css += ".lw-notebook .lw-row-header.lw-selected:focus { outline: 2px solid " + std::string(accent) +
            "; outline-offset: -2px; }\n";
     return css;
 }
-
 }  // namespace
 
 SidebarNotebook::SidebarNotebook(Control* control):
@@ -384,6 +393,11 @@ void SidebarNotebook::initUi() {
     this->content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_add_css_class(this->content, "lw-content");
 
+    this->notebooksLabel = gtk_label_new(_("NOTEBOOKS"));
+    gtk_label_set_xalign(GTK_LABEL(this->notebooksLabel), 0.0F);
+    gtk_widget_add_css_class(this->notebooksLabel, "lw-section-label");
+    gtk_box_append(GTK_BOX(this->content), this->notebooksLabel);
+
     this->listBox = gtk_list_box_new();
     gtk_widget_add_css_class(this->listBox, "lw-tree");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(this->listBox), GTK_SELECTION_SINGLE);
@@ -393,8 +407,8 @@ void SidebarNotebook::initUi() {
     // P3 heading outline container (kept empty/hidden until then).
     this->headingSection = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_add_css_class(this->headingSection, "lw-heading-section");
-    GtkWidget* headingTitle = gtk_label_new(_("THIS PAGE"));
-    gtk_widget_add_css_class(headingTitle, "lw-section-header");
+    GtkWidget* headingTitle = gtk_label_new(_("ON THIS PAGE"));
+    gtk_widget_add_css_class(headingTitle, "lw-section-label");
     gtk_label_set_xalign(GTK_LABEL(headingTitle), 0.0F);
     this->headingList = gtk_list_box_new();
     gtk_widget_add_css_class(this->headingList, "lw-heading-list");
@@ -435,6 +449,7 @@ void SidebarNotebook::initUi() {
     gtk_box_append(GTK_BOX(this->footer), this->itemCountLabel);
     gtk_box_append(GTK_BOX(this->root), this->footer);
 
+    g_signal_connect(this->root, "size-allocate", G_CALLBACK(&SidebarNotebook::onRootSizeAllocate), this);
     gtk_widget_show_all(this->root);
     this->attachThemeProvider(this->root);
 }
@@ -598,6 +613,16 @@ gboolean SidebarNotebook::onExpansionSaveTick(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 
+void SidebarNotebook::updateMetaVisibility(int width) {
+    this->metaVisible = width >= 240;
+    for (GtkWidget* meta: this->metaLabels) {
+        gtk_widget_set_visible(meta, this->metaVisible);
+    }
+}
+
+void SidebarNotebook::onRootSizeAllocate(GtkWidget*, GdkRectangle* allocation, SidebarNotebook* self) {
+    self->updateMetaVisibility(allocation->width);
+}
 void SidebarNotebook::scheduleSearch() {
     if (this->searchDebounceSource) {
         g_source_remove(this->searchDebounceSource);
@@ -876,12 +901,16 @@ void SidebarNotebook::rebuild() {
     if (this->searchActive) {
         this->applySearchFilter();
     }
+    GtkAllocation allocation{};
+    gtk_widget_get_allocation(this->root, &allocation);
+    this->updateMetaVisibility(allocation.width);
 
     this->rebuilding = false;
 }
 
 void SidebarNotebook::clearTree() {
     this->pageRows.clear();
+    this->metaLabels.clear();
     this->folderWidgets.clear();
     this->selectedRow = nullptr;
     this->selectedPathKey.clear();
@@ -919,7 +948,7 @@ void SidebarNotebook::buildTree() {
 
         // A .xopp directly in the notebook root sits under the notebook row (depth-2 indent).
         for (const fs::path& page: listXoppFiles(notebook)) {
-            GtkWidget* pageRow = this->createPageRow(page, 28);
+            GtkWidget* pageRow = this->createPageRow(page, 24);
             g_object_set_data(G_OBJECT(pageRow), kLwList, notebookRow.childList);
             gtk_list_box_append(GTK_LIST_BOX(notebookRow.childList), pageRow);
             this->pageRows[pathKey(page)] = pageRow;
@@ -943,7 +972,7 @@ void SidebarNotebook::buildTree() {
                 firstSection = section;
             }
             for (const fs::path& page: listXoppFiles(section)) {
-                GtkWidget* pageRow = this->createPageRow(page, 28);
+                GtkWidget* pageRow = this->createPageRow(page, 40);
                 g_object_set_data(G_OBJECT(pageRow), kLwList, sectionRow.childList);
                 gtk_list_box_append(GTK_LIST_BOX(sectionRow.childList), pageRow);
                 this->pageRows[pathKey(page)] = pageRow;
@@ -954,7 +983,7 @@ void SidebarNotebook::buildTree() {
 
     // Root-level .xopp: outer list, depth-2 indentation, so the startup document is visible.
     for (const fs::path& page: rootPages) {
-        GtkWidget* pageRow = this->createPageRow(page, 28);
+        GtkWidget* pageRow = this->createPageRow(page, 24);
         g_object_set_data(G_OBJECT(pageRow), kLwList, this->listBox);
         gtk_list_box_append(GTK_LIST_BOX(this->listBox), pageRow);
         this->pageRows[pathKey(page)] = pageRow;
@@ -972,14 +1001,15 @@ auto SidebarNotebook::createFolderRow(const fs::path& dir, int level, ColorU8 co
     NotebookRow::Spec spec;
     spec.kind = level == 0 ? NotebookRow::Kind::Notebook : NotebookRow::Kind::Section;
     spec.label = fileNameUtf8(dir);
-    spec.tooltip = absoluteUtf8(dir);
-    spec.indent = level * 14;
+    spec.tooltip = relativeUtf8(dir, this->workspaceRoot);
+    spec.indent = 8 + level * 16;  // 8 / 24
     spec.hasChevron = true;
     const int dotDiameter = level == 0 ? 10 : 8;
     spec.dotDiameter = dotDiameter;
     spec.dotClass = this->registerDotClass(color, dotDiameter);
-    spec.leadingIcon = this->iconNameHelper.iconName(level == 0 ? "sidebar-notebook" : "sidebar-section");
     spec.expanded = this->expandedFolders.count(pathKey(dir)) > 0;
+    spec.tooltip = relativeUtf8(dir, this->workspaceRoot);
+    spec.meta = std::to_string(listXoppFiles(dir).size());
 
     NotebookRow::Widgets widgets = NotebookRow::create(spec);
     FolderRow out;
@@ -1002,6 +1032,9 @@ auto SidebarNotebook::createFolderRow(const fs::path& dir, int level, ColorU8 co
     g_object_set_data(G_OBJECT(out.row), kLwRevealer, out.revealer);
     g_signal_connect(out.row, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
 
+    if (widgets.meta) {
+        this->metaLabels.push_back(widgets.meta);
+    }
     this->folderWidgets[pathKey(dir)] = out;
     return out;
 }
@@ -1009,14 +1042,28 @@ auto SidebarNotebook::createFolderRow(const fs::path& dir, int level, ColorU8 co
 auto SidebarNotebook::createPageRow(const fs::path& file, int indent) -> GtkWidget* {
     NotebookRow::Spec spec;
     spec.kind = NotebookRow::Kind::Page;
-    spec.label = fileNameUtf8(file);
-    spec.tooltip = absoluteUtf8(file);
+    std::string label = fileNameUtf8(file);
+    if (label.size() > 5 && label.compare(label.size() - 5, 5, ".xopp") == 0) {
+        label.resize(label.size() - 5);
+    }
+    spec.label = label;
+    spec.tooltip = relativeUtf8(file, this->workspaceRoot);
     spec.indent = indent;
     spec.pageGlyph = "text-x-generic-symbolic";
+    if (pathKey(file) == pathKey(this->currentDocumentPath())) {
+        Document* doc = this->control ? this->control->getDocument() : nullptr;
+        if (doc) {
+            spec.meta = std::to_string(doc->getPageCount()) + " p";
+        }
+    }
 
     NotebookRow::Widgets widgets = NotebookRow::create(spec);
     g_object_set_data_full(G_OBJECT(widgets.row), kLwPath, g_strdup(absoluteUtf8(file).c_str()), g_free);
     g_object_set_data(G_OBJECT(widgets.row), kLwKind, GINT_TO_POINTER(kRowKindPage));
+    this->attachThemeProvider(widgets.row);
+    if (widgets.meta) {
+        this->metaLabels.push_back(widgets.meta);
+    }
     return widgets.row;
 }
 
@@ -1155,6 +1202,7 @@ void SidebarNotebook::applyExpansionState() {
 
 void SidebarNotebook::setTreeVisible(bool visible) {
     gtk_widget_set_visible(this->header, visible);
+    gtk_widget_set_visible(this->notebooksLabel, visible);
     gtk_widget_set_visible(this->searchEntry, visible);
     if (!visible) {
         gtk_widget_set_visible(this->searchResultsLabel, false);
@@ -1476,7 +1524,8 @@ void SidebarNotebook::refreshHeadings() {
         spec.tooltip = node.text;
         // Depth drives the badge/label column (28/42/56); a parent's 18 px chevron slot
         // lives in the gutter so the label still lands on the page-text column.
-        spec.indent = 28 + node.depth * 14 - (hasChildren ? 18 : 0);
+        static constexpr int kP8HeadingIndent[3] = {12, 38, 56};
+        spec.indent = kP8HeadingIndent[std::min<size_t>(node.depth, 2)];
         spec.headingLevel = node.level;
         spec.hasChevron = hasChildren;
         spec.expanded = expanded;
@@ -1897,7 +1946,7 @@ gboolean SidebarNotebook::hoverCleanupTick(gpointer data) {
 gboolean SidebarNotebook::selfTestTick(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
     self->runSelfTestStep();
-    return self->selfTestStep > 23 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
+    return self->selfTestStep > 25 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
 }
 
 void SidebarNotebook::runSelfTestStep() {
@@ -2283,14 +2332,17 @@ void SidebarNotebook::runSelfTestStep() {
         case 14: {  // icon theme has the new tab/row icons (light and dark)
             const gboolean notebook = gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), "xopp-sidebar-notebook");
             const gboolean section = gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), "xopp-sidebar-section");
-            bool rowIconFound = false;
-            if (!this->folderWidgets.empty()) {
-                rowIconFound = g_object_get_data(G_OBJECT(this->folderWidgets.begin()->second.row), "lw-icon") != nullptr;
+            bool pageGlyphFound = false;
+            for (const auto& [key, row]: this->pageRows) {
+                if (g_object_get_data(G_OBJECT(row), "lw-glyph")) {
+                    pageGlyphFound = true;
+                    break;
+                }
             }
-            record(notebook && section && rowIconFound, "icon-present",
+            record(notebook && section && pageGlyphFound, "icon-present",
                    std::string("theme=") + (this->darkTheme ? "dark" : "light") + " notebook=" +
                            (notebook ? "yes" : "no") + " section=" + (section ? "yes" : "no") +
-                           " rowIcon=" + (rowIconFound ? "yes" : "no"));
+                           " pageGlyph=" + (pageGlyphFound ? "yes" : "no"));
             return;
         }
         case 15: {  // row pitch identical in flat runs and across nesting levels
@@ -2337,7 +2389,6 @@ void SidebarNotebook::runSelfTestStep() {
                 }
             }
             GtkWidget* headingLabel = headingRow ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(headingRow), "lw-label")) : nullptr;
-            const int folderIconSize = folderIcon ? gtk_image_get_pixel_size(GTK_IMAGE(folderIcon)) : -1;
             const int pageIconSize = pageGlyph ? gtk_image_get_pixel_size(GTK_IMAGE(pageGlyph)) : -1;
             const int headerAlloc = folderHeader ? gtk_widget_get_allocated_height(folderHeader) : 0;
             gint headerWidthRequest = -1;
@@ -2350,11 +2401,11 @@ void SidebarNotebook::runSelfTestStep() {
                                     pageLabel && gtk_label_get_ellipsize(GTK_LABEL(pageLabel)) == PANGO_ELLIPSIZE_END &&
                                     headingLabel && gtk_label_get_ellipsize(GTK_LABEL(headingLabel)) == PANGO_ELLIPSIZE_END &&
                                     gtk_label_get_ellipsize(GTK_LABEL(this->headerLabel)) == PANGO_ELLIPSIZE_END;
-            record(folderIconSize == 16 && pageIconSize == 14 && headerAlloc >= 30 && noFixedHeight && ellipsized,
+            record(folderIcon == nullptr && pageIconSize == 18 && headerAlloc >= 34 && noFixedHeight && ellipsized,
                    "dpi-metrics",
-                   "minHeightToken=30 measuredHeader=" + std::to_string(headerAlloc) +
-                           " folderIcon=" + std::to_string(folderIconSize) + " pageGlyph=" +
-                           std::to_string(pageIconSize) + " labelsEllipsize=" + (ellipsized ? "END" : "NO") +
+                   "minHeightToken=34 measuredHeader=" + std::to_string(headerAlloc) +
+                           " folderIcon=none pageGlyph=" + std::to_string(pageIconSize) +
+                           " labelsEllipsize=" + (ellipsized ? "END" : "NO") +
                            " fixedHeight=" + (noFixedHeight ? "no" : "yes"));
             return;
         }
@@ -2477,9 +2528,45 @@ void SidebarNotebook::runSelfTestStep() {
                    "currentPage=" + std::to_string(currentPage) + " (expected 1, no jump)");
             return;
         }
-        case 23: {
+        case 23: {  // P8: page labels drop .xopp; tooltip keeps the real relative filename
+            GtkWidget* sample = nullptr;
+            const std::string current = pathKey(this->currentDocumentPath());
+            for (const auto& [key, row]: this->pageRows) {
+                if (key == current) {
+                    sample = row;
+                    break;
+                }
+                if (!sample) {
+                    sample = row;
+                }
+            }
+            GtkWidget* label = sample ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(sample), "lw-label")) : nullptr;
+            const std::string text = label ? gtk_label_get_text(GTK_LABEL(label)) : "";
+            gchar* tooltipRaw = sample ? gtk_widget_get_tooltip_text(sample) : nullptr;
+            const std::string tooltip = tooltipRaw ? tooltipRaw : "";
+            g_free(tooltipRaw);
+            const bool noSuffix = !text.empty() && text.find(".xopp") == std::string::npos;
+            const bool tooltipReal = tooltip.find(".xopp") != std::string::npos;
+            record(noSuffix && tooltipReal, "page-label-no-suffix",
+                   "label=\"" + text + "\" tooltip=\"" + tooltip + "\"");
+            return;
+        }
+        case 24: {  // P8: folders render no icon at all (dot + chevron only)
+            bool anyFolderIcon = false;
+            for (const auto& [key, folder]: this->folderWidgets) {
+                if (g_object_get_data(G_OBJECT(folder.row), "lw-icon")) {
+                    anyFolderIcon = true;
+                    break;
+                }
+            }
+            record(!anyFolderIcon, "no-folder-icon",
+                   std::string("folderRows=") + std::to_string(this->folderWidgets.size()) +
+                           " folderIcons=" + (anyFolderIcon ? "found" : "none"));
+            return;
+        }
+        case 25: {
             g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", this->selfTestPass, this->selfTestFail);
-            this->selfTestStep = 24;
+            this->selfTestStep = 26;
             return;
         }
         default:

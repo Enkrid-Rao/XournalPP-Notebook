@@ -42,6 +42,8 @@ struct Widgets {
     GtkWidget* row = nullptr;
     GtkWidget* header = nullptr;
     GtkWidget* chevron = nullptr;
+    GtkWidget* chevronButton = nullptr;
+    GtkWidget* meta = nullptr;
     GtkWidget* dot = nullptr;
     GtkWidget* glyph = nullptr;
     GtkWidget* icon = nullptr;

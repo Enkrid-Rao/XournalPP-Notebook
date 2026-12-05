@@ -88,7 +88,7 @@ auto create(const Spec& spec) -> Widgets {
             g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
             g_object_set_data(G_OBJECT(widgets.row), "lw-chevron-button", eventBox);
             g_object_set_data(G_OBJECT(eventBox), "lw-heading-row", widgets.row);
-            gtk_box_append(GTK_BOX(widgets.header), eventBox);
+            widgets.chevronButton = eventBox;  // appended after the label (right side) below
         } else {
             widgets.chevron = gtk_image_new_from_icon_name(spec.expanded ? "pan-down-symbolic" : "pan-end-symbolic",
                                                            GTK_ICON_SIZE_MENU);
@@ -122,7 +122,7 @@ auto create(const Spec& spec) -> Widgets {
 
     if (!spec.pageGlyph.empty()) {
         widgets.glyph = gtk_image_new_from_icon_name(spec.pageGlyph.c_str(), GTK_ICON_SIZE_MENU);
-        gtk_image_set_pixel_size(GTK_IMAGE(widgets.glyph), 14);
+        gtk_image_set_pixel_size(GTK_IMAGE(widgets.glyph), 18);
         gtk_widget_set_valign(widgets.glyph, GTK_ALIGN_CENTER);
         addCssClass(widgets.glyph, "lw-page-glyph");
         g_object_set_data(G_OBJECT(widgets.row), "lw-glyph", widgets.glyph);
@@ -136,7 +136,6 @@ auto create(const Spec& spec) -> Widgets {
         GtkWidget* badge = gtk_label_new(std::to_string(spec.headingLevel).c_str());
         gtk_widget_set_valign(badge, GTK_ALIGN_CENTER);
         gtk_widget_set_halign(badge, GTK_ALIGN_CENTER);
-        gtk_widget_set_margin_end(badge, 2);
         addCssClass(badge, "lw-heading-badge");
         gtk_box_append(GTK_BOX(widgets.header), badge);
     }
@@ -155,12 +154,18 @@ auto create(const Spec& spec) -> Widgets {
     gtk_box_append(GTK_BOX(widgets.header), widgets.label);
 
     if (!spec.meta.empty()) {
-        GtkWidget* meta = gtk_label_new(spec.meta.c_str());
-        gtk_label_set_ellipsize(GTK_LABEL(meta), PANGO_ELLIPSIZE_END);
-        gtk_label_set_xalign(GTK_LABEL(meta), 1.0F);
-        gtk_widget_set_valign(meta, GTK_ALIGN_CENTER);
-        addCssClass(meta, "lw-meta");
-        gtk_box_append(GTK_BOX(widgets.header), meta);
+        widgets.meta = gtk_label_new(spec.meta.c_str());
+        gtk_label_set_xalign(GTK_LABEL(widgets.meta), 1.0F);
+        gtk_widget_set_valign(widgets.meta, GTK_ALIGN_CENTER);
+        gtk_widget_set_hexpand(widgets.meta, false);
+        addCssClass(widgets.meta, "lw-meta");
+        gtk_box_append(GTK_BOX(widgets.header), widgets.meta);
+    }
+
+    if (widgets.chevronButton) {
+        // Heading collapse affordance sits at the right edge, keeping the 16px badge at the
+        // token indent (12/38/56) instead of shifting it by an 18px leading chevron slot.
+        gtk_box_append(GTK_BOX(widgets.header), widgets.chevronButton);
     }
 
     gtk_box_append(GTK_BOX(rowBox), widgets.header);

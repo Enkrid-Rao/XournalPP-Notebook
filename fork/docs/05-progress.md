@@ -16,6 +16,41 @@
 
 ---
 
+---
+
+## 2026-12-05 — **P8 通过:Notion 扁平通透侧栏**
+
+- 提交:`P8`（本轮唯一 commit,hash 见最终汇报/git log）。
+- 设计语言最终收敛为 **Notion flat**:无卡片、无阴影、无 accent bar、无 folder icon、无彩色方块;
+  旧的 P2.7/P3.5 卡片 tokens 已从 07 删除,07 只剩这一套设计语言。
+- 实现:
+  - panel transparent + 8 px gutter;header 32;search 30/radius7;footer 34;
+  - `NOTEBOOKS` / `ON THIS PAGE` section labels(10/600/uppercase/.08em,padding 12/6/6);
+    唯一 hairline 在 ON THIS PAGE 上方;
+  - rows 34 px flat/radius6/padding 0 8;folder `[chevron][dot][label][count]` 无 icon;
+    page `[glyph18@55%][label][meta]`,label 去掉 `.xopp`,tooltip 保留相对文件名;
+  - indent base8 + depth*16;page = folder depth+1;
+  - hover .04;selected `#EDF2FE`/dark `rgba(88,166,255,.16)`,无 border/accent bar;
+    selected page glyph + meta 变 accent;
+  - meta 右对齐 11px/.65:folder 直接 `.xopp` 数、当前页 `<n> p`;
+    width<240 时整体隐藏,从不 ellipsize;
+  - heading rows 30,16px badge/border #C9CED6/9px号,weights 700/600/500,opacity 1/.86/.68,
+    indent 12/38/56;collapse 行为不变(chevron 在右)。
+- selftest **25/25 PASS**(原 23 项全绿 + `page-label-no-suffix` + `no-folder-icon`;
+  第三项“exactly one selected class after expand/collapse”由既有 `selection-single-row` 覆盖):
+  - `page-label-no-suffix`: `label="openme" tooltip="NotebookA/Section1/openme.xopp"`
+  - `no-folder-icon`: `folderRows=2 folderIcons=none`
+  - `row-pitch-uniform`: `pageRows=3 min=34 max=34 spread=0`
+  - `dpi-metrics`: `minHeightToken=34 measuredHeader=34 folderIcon=none pageGlyph=18 labelsEllipsize=END`
+  - `selection-single-row`: `1/1/1`
+- 截图:`P8-300-light.png`、`P8-300-dark.png`、`P8-selected-300.png`、`P8-200-light.png`;
+  额外 `P8-other-tabs.png` 证明其它四 tab 未变。
+- 上游 baseline **不变**(Sidebar +2 / ActionDatabase +114 / mainmenubar +14 / AutosaveJob +136/-38);
+  无新文件。
+- HUMAN:真实 hover/点击手感、真实 150% DPI、200px 下内容取舍的观感、键盘 focus 观感。
+
+---
+
 ## 2026-12-05 — **P6.3 通过:heading actions 不再静默**
 
 - 提交:`77533f0` P6.3 heading actions report a missing target instead of silently changing the default font。
