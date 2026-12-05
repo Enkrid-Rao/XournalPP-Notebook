@@ -72,6 +72,16 @@ private:
     void updateCurrentRow();
     void updateHeaderAndFooter();
     void refreshHeadings();
+    void scheduleSearch();
+    void applySearchFilter();
+    void clearSearchFilter();
+    void focusSearchEntry();
+    static void onSearchChanged(GtkSearchEntry* entry, SidebarNotebook* self);
+    static gboolean onSearchDebounce(gpointer data);
+    static gboolean onSearchKeyPress(GtkWidget* widget, GdkEventKey* event, SidebarNotebook* self);
+    static void onSearchAccel(GtkAccelGroup* group, GObject* acceleratable, guint keyval, GdkModifierType modifier,
+                              SidebarNotebook* self);
+    static gboolean selfTestSearchPerfTick(gpointer data);
     void jumpToHeading(GtkWidget* row, double* expectedOut = nullptr, double* actualOut = nullptr,
                        size_t* currentOut = nullptr);
     void activateRow(GtkWidget* row);
@@ -113,6 +123,8 @@ private:
     GtkWidget* headerDot = nullptr;
     GtkWidget* headerLabel = nullptr;
     GtkWidget* headerCollapseButton = nullptr;
+    GtkWidget* searchEntry = nullptr;
+    GtkWidget* searchResultsLabel = nullptr;
     GtkWidget* hint = nullptr;
     GtkWidget* scroll = nullptr;
     GtkWidget* content = nullptr;
@@ -167,4 +179,14 @@ private:
     bool jumpingToHeading = false;
     GtkWidget* hoverFolderHeader = nullptr;
     GtkWidget* hoverHeadingHeader = nullptr;
+
+    /// P5 search state. The debounce timer is cancelled in the destructor.
+    GtkAccelGroup* searchAccelGroup = nullptr;
+    guint searchDebounceSource = 0;
+    std::string searchQuery;
+    bool searchActive = false;
+    int searchMatchCount = 0;
+    int lastSearchMs = 0;
+    bool searchTestNotebookExpanded = false;
+    bool searchTestSectionExpanded = false;
 };

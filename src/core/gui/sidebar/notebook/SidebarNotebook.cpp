@@ -183,6 +183,9 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook .lw-header button:hover, .lw-notebook .lw-footer button:hover { background-color: " +
            std::string(hover) + "; border-radius: 7px; }\n";
     css += ".lw-notebook .lw-hint { font-size: 12px; color: " + std::string(dim) + "; padding: 12px; }\n";
+    css += ".lw-notebook .lw-search { min-height: 28px; margin: 6px 8px; border-radius: 7px; }\n";
+    css += ".lw-notebook .lw-search-results { font-size: 11px; color: " + std::string(dim) +
+           "; opacity: 0.6; margin: 0 8px 4px 8px; }\n";
     css += ".lw-notebook scrolledwindow { border-width: 0; }\n";
     css += ".lw-notebook list { background-color: transparent; }\n";
     css += ".lw-notebook .lw-tree { margin: 6px; }\n";
@@ -246,6 +249,17 @@ SidebarNotebook::SidebarNotebook(Control* control):
 }
 
 SidebarNotebook::~SidebarNotebook() {
+    if (this->searchDebounceSource) {
+        g_source_remove(this->searchDebounceSource);
+        this->searchDebounceSource = 0;
+    }
+    if (this->searchAccelGroup) {
+        if (this->control && this->control->getGtkWindow()) {
+            gtk_window_remove_accel_group(GTK_WINDOW(this->control->getGtkWindow()), this->searchAccelGroup);
+        }
+        g_object_unref(this->searchAccelGroup);
+        this->searchAccelGroup = nullptr;
+    }
     if (this->themeProvider) {
         if (this->root) {
             gtk_style_context_remove_provider(gtk_widget_get_style_context(this->root),
@@ -299,6 +313,30 @@ void SidebarNotebook::initUi() {
     gtk_box_append(GTK_BOX(this->header), this->headerLabel);
     gtk_box_append(GTK_BOX(this->header), this->headerCollapseButton);
     gtk_box_append(GTK_BOX(this->root), this->header);
+
+    this->searchEntry = gtk_search_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(this->searchEntry), _("Search notes"));
+    gtk_widget_set_tooltip_text(this->searchEntry, _("Search notes (Ctrl+Alt+F)"));
+    gtk_widget_add_css_class(this->searchEntry, "lw-search");
+    g_signal_connect(this->searchEntry, "search-changed", G_CALLBACK(&SidebarNotebook::onSearchChanged), this);
+    g_signal_connect(this->searchEntry, "stop-search", G_CALLBACK(&SidebarNotebook::onSearchChanged), this);
+    g_signal_connect(this->searchEntry, "key-press-event", G_CALLBACK(&SidebarNotebook::onSearchKeyPress), this);
+    this->searchResultsLabel = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(this->searchResultsLabel), 0.0F);
+    gtk_widget_set_valign(this->searchResultsLabel, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(this->searchResultsLabel, "lw-search-results");
+    gtk_widget_set_visible(this->searchResultsLabel, false);
+    gtk_box_append(GTK_BOX(this->root), this->searchEntry);
+    gtk_box_append(GTK_BOX(this->root), this->searchResultsLabel);
+
+    // Ctrl+F is already the upstream Find binding; use Ctrl+Alt+F for the notebook search.
+    this->searchAccelGroup = gtk_accel_group_new();
+    gtk_accel_group_connect(this->searchAccelGroup, GDK_KEY_f, static_cast<GdkModifierType>(GDK_CONTROL_MASK | GDK_MOD1_MASK),
+                            GTK_ACCEL_VISIBLE,
+                            g_cclosure_new(G_CALLBACK(&SidebarNotebook::onSearchAccel), this, nullptr));
+    if (this->control->getGtkWindow()) {
+        gtk_window_add_accel_group(GTK_WINDOW(this->control->getGtkWindow()), this->searchAccelGroup);
+    }
 
     this->hint = gtk_label_new(_("Open a document to browse its notebook tree"));
     gtk_widget_add_css_class(this->hint, "dim-label");
@@ -391,6 +429,177 @@ void SidebarNotebook::layout() {}
 
 auto SidebarNotebook::getIconName() -> std::string { return this->iconNameHelper.iconName("sidebar-notebook"); }
 
+void SidebarNotebook::scheduleSearch() {
+    if (this->searchDebounceSource) {
+        g_source_remove(this->searchDebounceSource);
+        this->searchDebounceSource = 0;
+    }
+    const char* text = gtk_entry_get_text(GTK_ENTRY(this->searchEntry));
+    if (!text || !*text) {
+        this->searchQuery.clear();
+        this->clearSearchFilter();
+        return;
+    }
+    this->searchDebounceSource = g_timeout_add(150, &SidebarNotebook::onSearchDebounce, this);
+}
+
+gboolean SidebarNotebook::onSearchDebounce(gpointer data) {
+    auto* self = static_cast<SidebarNotebook*>(data);
+    self->searchDebounceSource = 0;
+    const char* text = gtk_entry_get_text(GTK_ENTRY(self->searchEntry));
+    self->searchQuery = text ? text : "";
+    if (self->searchQuery.empty()) {
+        self->clearSearchFilter();
+        return G_SOURCE_REMOVE;
+    }
+    const gint64 start = g_get_monotonic_time();
+    self->applySearchFilter();
+    self->lastSearchMs = static_cast<int>((g_get_monotonic_time() - start) / 1000);
+    g_message("XOPP-SEARCH: query=\"%s\" matches=%d ms=%d", self->searchQuery.c_str(), self->searchMatchCount,
+              self->lastSearchMs);
+    return G_SOURCE_REMOVE;
+}
+
+void SidebarNotebook::applySearchFilter() {
+    if (!this->listBox || this->searchQuery.empty()) {
+        this->clearSearchFilter();
+        return;
+    }
+    std::string query = this->searchQuery;
+    gchar* lowered = g_utf8_strdown(query.c_str(), -1);
+    query = lowered ? lowered : query;
+    g_free(lowered);
+
+    std::set<std::string> visibleFolders;
+    std::set<std::string> forcedExpanded;
+    const auto markAncestors = [&](const fs::path& path) {
+        fs::path parent = path.parent_path();
+        while (!parent.empty() && isPathInside(parent, this->workspaceRoot)) {
+            const std::string key = pathKey(parent);
+            visibleFolders.insert(key);
+            forcedExpanded.insert(key);
+            if (key == pathKey(this->workspaceRoot)) {
+                break;
+            }
+            parent = parent.parent_path();
+        }
+    };
+    const auto containsQuery = [&query](const fs::path& path) {
+        std::string name = fileNameUtf8(path);
+        gchar* loweredName = g_utf8_strdown(name.c_str(), -1);
+        const std::string haystack = loweredName ? loweredName : name;
+        g_free(loweredName);
+        return haystack.find(query) != std::string::npos;
+    };
+
+    int pageMatches = 0;
+    int folderMatches = 0;
+    for (const auto& [key, row]: this->pageRows) {
+        const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+        if (!path) {
+            continue;
+        }
+        const fs::path file(xoj::util::utf8(std::string(path)));
+        const bool match = containsQuery(file);
+        gtk_widget_set_visible(row, match);
+        if (match) {
+            ++pageMatches;
+            markAncestors(file);
+        }
+    }
+    for (const auto& [key, folder]: this->folderWidgets) {
+        const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(folder.row), kLwPath));
+        if (!path) {
+            continue;
+        }
+        const fs::path dir(xoj::util::utf8(std::string(path)));
+        if (containsQuery(dir)) {
+            ++folderMatches;
+            visibleFolders.insert(key);
+            markAncestors(dir);
+        }
+    }
+    for (auto& [key, folder]: this->folderWidgets) {
+        const bool visible = visibleFolders.count(key) != 0;
+        gtk_widget_set_visible(folder.row, visible);
+        if (!visible || !folder.revealer) {
+            continue;
+        }
+        const bool expanded = forcedExpanded.count(key) != 0 || this->expandedFolders.count(key) != 0;
+        gtk_revealer_set_reveal_child(GTK_REVEALER(folder.revealer), expanded);
+        if (folder.chevron) {
+            gtk_image_set_from_icon_name(GTK_IMAGE(folder.chevron),
+                                         expanded ? "pan-down-symbolic" : "pan-end-symbolic", GTK_ICON_SIZE_MENU);
+        }
+    }
+
+    this->searchActive = true;
+    this->searchMatchCount = pageMatches + folderMatches;
+    const std::string results = plural(this->searchMatchCount, "result", "results");
+    gtk_label_set_text(GTK_LABEL(this->searchResultsLabel), results.c_str());
+    gtk_widget_set_visible(this->searchResultsLabel, true);
+}
+
+void SidebarNotebook::clearSearchFilter() {
+    this->searchActive = false;
+    this->searchMatchCount = 0;
+    this->searchQuery.clear();
+    if (this->searchResultsLabel) {
+        gtk_widget_set_visible(this->searchResultsLabel, false);
+    }
+    for (auto& [key, row]: this->pageRows) {
+        gtk_widget_set_visible(row, true);
+    }
+    for (auto& [key, folder]: this->folderWidgets) {
+        gtk_widget_set_visible(folder.row, true);
+    }
+    this->applyExpansionState();
+}
+
+void SidebarNotebook::focusSearchEntry() {
+    if (!this->searchEntry || !gtk_widget_get_visible(this->root) || this->treeCollapsed) {
+        return;
+    }
+    gtk_widget_grab_focus(this->searchEntry);
+    gtk_editable_select_region(GTK_EDITABLE(this->searchEntry), 0, -1);
+}
+
+void SidebarNotebook::onSearchChanged(GtkSearchEntry*, SidebarNotebook* self) {
+    const char* text = gtk_entry_get_text(GTK_ENTRY(self->searchEntry));
+    if (!text || !*text) {
+        if (self->searchDebounceSource) {
+            g_source_remove(self->searchDebounceSource);
+            self->searchDebounceSource = 0;
+        }
+        self->searchQuery.clear();
+        self->clearSearchFilter();
+        return;
+    }
+    self->scheduleSearch();
+}
+
+gboolean SidebarNotebook::onSearchKeyPress(GtkWidget*, GdkEventKey* event, SidebarNotebook* self) {
+    if (event->keyval == GDK_KEY_Escape) {
+        gtk_entry_set_text(GTK_ENTRY(self->searchEntry), "");
+        self->searchQuery.clear();
+        self->clearSearchFilter();
+        return TRUE;
+    }
+    return FALSE;
+}
+
+void SidebarNotebook::onSearchAccel(GtkAccelGroup*, GObject*, guint, GdkModifierType, SidebarNotebook* self) {
+    self->focusSearchEntry();
+}
+
+gboolean SidebarNotebook::selfTestSearchPerfTick(gpointer data) {
+    auto* self = static_cast<SidebarNotebook*>(data);
+    const bool pass = self->lastSearchMs > 0 && self->lastSearchMs < 100 && self->searchMatchCount > 0;
+    g_message("XOPP-SELFTEST: %s search-perf matches=%d ms=%d (limit 100ms)", pass ? "PASS" : "FAIL",
+              self->searchMatchCount, self->lastSearchMs);
+    return G_SOURCE_REMOVE;
+}
+
 auto SidebarNotebook::getName() -> std::string { return _("Notebook"); }
 
 auto SidebarNotebook::hasData() -> bool { return true; }
@@ -465,6 +674,9 @@ void SidebarNotebook::rebuild() {
     this->setTreeVisible(true);
     this->updateCurrentRow();
     this->refreshHeadings();
+    if (this->searchActive) {
+        this->applySearchFilter();
+    }
 
     this->rebuilding = false;
 }
@@ -753,6 +965,10 @@ void SidebarNotebook::applyExpansionState() {
 
 void SidebarNotebook::setTreeVisible(bool visible) {
     gtk_widget_set_visible(this->header, visible);
+    gtk_widget_set_visible(this->searchEntry, visible);
+    if (!visible) {
+        gtk_widget_set_visible(this->searchResultsLabel, false);
+    }
     gtk_widget_set_visible(this->hint, !visible);
     gtk_widget_set_visible(this->scroll, visible);
     gtk_widget_set_visible(this->footer, visible);
@@ -969,6 +1185,9 @@ void SidebarNotebook::activateRow(GtkWidget* row) {
 }
 
 void SidebarNotebook::toggleFolderRow(GtkWidget* row) {
+    if (this->searchActive) {
+        return;  // search forces visibility; do not mutate the persisted expansion state
+    }
     GtkWidget* revealer = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), kLwRevealer));
     GtkWidget* chevron = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-chevron"));
     const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
@@ -1131,6 +1350,15 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
         }
         return G_SOURCE_REMOVE;
     }
+    if (self->selfTestMode == "search-demo") {
+        gtk_entry_set_text(GTK_ENTRY(self->searchEntry), "openme");
+        return G_SOURCE_REMOVE;
+    }
+    if (self->selfTestMode == "search-perf") {
+        gtk_entry_set_text(GTK_ENTRY(self->searchEntry), "page12");
+        g_timeout_add(600, &SidebarNotebook::selfTestSearchPerfTick, self);
+        return G_SOURCE_REMOVE;
+    }
     if (self->selfTestMode != "all") {
         g_message("XOPP-SELFTEST: unknown mode \"%s\"", self->selfTestMode.c_str());
         return G_SOURCE_REMOVE;
@@ -1165,7 +1393,7 @@ gboolean SidebarNotebook::hoverCleanupTick(gpointer data) {
 gboolean SidebarNotebook::selfTestTick(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
     self->runSelfTestStep();
-    return self->selfTestStep > 12 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
+    return self->selfTestStep > 14 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
 }
 
 void SidebarNotebook::runSelfTestStep() {
@@ -1435,7 +1663,76 @@ void SidebarNotebook::runSelfTestStep() {
                            ", defaultFontSize=" + std::to_string(static_cast<long long>(defaultSize)));
             return;
         }
-        case 11: {  // leading elements share one optical center
+        case 11: {  // live search filter
+            if (this->selfTestWait == 0) {
+                auto it = this->folderWidgets.begin();
+                if (it == this->folderWidgets.end()) {
+                    record(false, "search-filter", "(no folder widgets)");
+                    return;
+                }
+                auto second = std::next(it);
+                if (second != this->folderWidgets.end()) {
+                    // Mixed pre-search state: notebook expanded, section collapsed.
+                    if (!gtk_revealer_get_reveal_child(GTK_REVEALER(it->second.revealer))) {
+                        this->toggleFolderRow(it->second.row);
+                    }
+                    if (gtk_revealer_get_reveal_child(GTK_REVEALER(second->second.revealer))) {
+                        this->toggleFolderRow(second->second.row);
+                    }
+                }
+                this->searchTestNotebookExpanded =
+                        gtk_revealer_get_reveal_child(GTK_REVEALER(it->second.revealer)) != FALSE;
+                this->searchTestSectionExpanded =
+                        second != this->folderWidgets.end() &&
+                        gtk_revealer_get_reveal_child(GTK_REVEALER(second->second.revealer)) != FALSE;
+                gtk_entry_set_text(GTK_ENTRY(this->searchEntry), "openme");
+                this->selfTestWait = 1;
+                return;
+            }
+            const auto openme = this->pageRows.find(pathKey(this->workspaceRoot / "NotebookA" / "Section1" / "openme.xopp"));
+            const bool pageVisible = openme != this->pageRows.end() && gtk_widget_get_visible(openme->second);
+            bool ancestorsExpanded = false;
+            if (this->folderWidgets.size() >= 2) {
+                auto first = this->folderWidgets.begin();
+                auto second = std::next(first);
+                ancestorsExpanded = gtk_revealer_get_reveal_child(GTK_REVEALER(first->second.revealer)) &&
+                                    gtk_revealer_get_reveal_child(GTK_REVEALER(second->second.revealer));
+            }
+            const bool resultsVisible = gtk_widget_get_visible(this->searchResultsLabel);
+            const bool pass = this->searchActive && this->searchMatchCount == 1 && pageVisible && ancestorsExpanded &&
+                              resultsVisible;
+            record(pass, "search-filter",
+                   "matches=" + std::to_string(this->searchMatchCount) +
+                           " lastFilterMs=" + std::to_string(this->lastSearchMs) +
+                           " ancestorsExpanded=" + (ancestorsExpanded ? "yes" : "no") +
+                           " resultsLabel=" + (resultsVisible ? "visible" : "hidden"));
+            return;
+        }
+        case 12: {  // clearing restores the pre-search expansion state
+            if (this->selfTestWait == 0) {
+                gtk_entry_set_text(GTK_ENTRY(this->searchEntry), "");
+                this->selfTestWait = 1;
+                return;
+            }
+            bool notebookExpanded = false;
+            bool sectionExpanded = false;
+            if (this->folderWidgets.size() >= 2) {
+                auto first = this->folderWidgets.begin();
+                auto second = std::next(first);
+                notebookExpanded = gtk_revealer_get_reveal_child(GTK_REVEALER(first->second.revealer)) != FALSE;
+                sectionExpanded = gtk_revealer_get_reveal_child(GTK_REVEALER(second->second.revealer)) != FALSE;
+            }
+            const bool resultsHidden = !gtk_widget_get_visible(this->searchResultsLabel);
+            const bool pass = !this->searchActive && resultsHidden &&
+                              notebookExpanded == this->searchTestNotebookExpanded &&
+                              sectionExpanded == this->searchTestSectionExpanded;
+            record(pass, "search-clear-restores-expansion",
+                   std::string("notebook=") + (notebookExpanded ? "expanded" : "collapsed") +
+                           " section=" + (sectionExpanded ? "expanded" : "collapsed") +
+                           " resultsHidden=" + (resultsHidden ? "yes" : "no"));
+            return;
+        }
+        case 13: {  // leading elements share one optical center
             double dotCenter = 0;
             double glyphCenter = 0;
             GtkWidget* dot = nullptr;
@@ -1479,9 +1776,9 @@ void SidebarNotebook::runSelfTestStep() {
                            " delta=" + std::to_string(static_cast<long long>(std::abs(dotCenter - glyphCenter))));
             return;
         }
-        case 12: {
+        case 14: {
             g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", this->selfTestPass, this->selfTestFail);
-            this->selfTestStep = 13;
+            this->selfTestStep = 15;
             return;
         }
         default:
