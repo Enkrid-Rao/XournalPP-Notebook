@@ -7,6 +7,8 @@
 
 #include "control/Control.h"
 #include "gui/MainWindow.h"
+#include "gui/XournalView.h"       // for XournalView::getSelection()
+#include "util/i18n.h"             // for _() (non-modal hint)
 #include "model/Font.h"       // for XojFont (heading actions)
 #include "util/GVariantTemplate.h"
 #include "util/safe_casts.h"  // for to_underlying Todo(cpp20) remove
@@ -26,6 +28,45 @@ struct HeadingActionDef {
 };
 
 /**
+ * P6.3: a heading action with no target used to change only the invisible default tool font.
+ * There is no public status-bar API in Control and no existing infobar; use a short-lived,
+ * non-modal GtkPopover attached to the main window instead of a modal message box.
+ */
+void showHeadingHint(Control* ctrl) {
+    GtkWindow* win = ctrl->getGtkWindow();
+    if (!win) {
+        return;
+    }
+    GtkWidget* anchor = gtk_bin_get_child(GTK_BIN(win));
+    if (!anchor) {
+        anchor = GTK_WIDGET(win);
+    }
+    GtkWidget* popover = gtk_popover_new(anchor);
+    gtk_widget_set_name(popover, "xopp-heading-hint");
+    GtkWidget* label = gtk_label_new(_("Select text or open a text editor before applying a heading"));
+    gtk_label_set_line_wrap(GTK_LABEL(label), true);
+    gtk_widget_set_margin_top(label, 8);
+    gtk_widget_set_margin_bottom(label, 8);
+    gtk_widget_set_margin_start(label, 10);
+    gtk_widget_set_margin_end(label, 10);
+    gtk_container_add(GTK_CONTAINER(popover), label);
+    gtk_widget_show_all(popover);
+
+    const int previous = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(win), "xopp-heading-hint-count"));
+    g_object_set_data(G_OBJECT(win), "xopp-heading-hint-count", GINT_TO_POINTER(previous + 1));
+    g_message("XOPP-HEADING-HINT: shown target=none count=%d", previous + 1);
+
+    g_timeout_add(2500,
+                  [](gpointer data) -> gboolean {
+                      GtkWidget* popup = static_cast<GtkWidget*>(data);
+                      gtk_widget_destroy(popup);
+                      g_object_unref(popup);
+                      return G_SOURCE_REMOVE;
+                  },
+                  g_object_ref(popover));
+}
+
+/**
  * P4 heading actions. Control::fontChanged() is the same path as the font dialog: it applies the
  * font to the active EditSelection (one undo step) and to an open TextEditor, and also updates the
  * default tool font. Font weight/colour cannot be expressed by XojFont, so this is size-only.
@@ -36,10 +77,20 @@ void activateHeadingAction(GSimpleAction* action, GVariant*, gpointer data) {
     const double size = name[std::string(name).size() - 1] == '1' ? 26.0
                         : name[std::string(name).size() - 1] == '2' ? 20.0
                                                                    : 15.0;
+
+    EditSelection* selection = ctrl->getWindow() ? ctrl->getWindow()->getXournal()->getSelection() : nullptr;
+    TextEditor* editor = ctrl->getTextEditor();
+    const char* target = selection ? "selection" : editor ? "editor" : "none";
+    g_message("XOPP-HEADING-ACTION: %s target=%s", name, target);
+    if (!selection && !editor) {
+        showHeadingHint(ctrl);
+        return;
+    }
+
     XojFont font = ctrl->getSettings()->getFont();
     font.setSize(size);
     ctrl->fontChanged(font);
-    g_message("XOPP-HEADING-ACTION: %s size=%.0f (fontChanged: selection/editor/default)", name, size);
+    g_message("XOPP-HEADING-ACTION: %s size=%.0f via fontChanged", name, size);
 }
 
 void addHeadingActions(Control* ctrl, GtkApplicationWindow* win) {

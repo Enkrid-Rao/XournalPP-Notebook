@@ -2148,18 +2148,23 @@ void SidebarNotebook::runSelfTestStep() {
                 return;
             }
             xournal->clearSelection();
+            GtkWindow* window = this->control->getGtkWindow();
+            const double sizeBefore = this->control->getSettings()->getFont().getSize();
+            const int hintsBefore = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(window), "xopp-heading-hint-count"));
             doc->lock_shared();
             const size_t pagesBefore = doc->getPageCount();
             doc->unlock_shared();
-            g_action_group_activate_action(G_ACTION_GROUP(this->control->getGtkWindow()), "apply-heading-1", nullptr);
-            g_action_group_activate_action(G_ACTION_GROUP(this->control->getGtkWindow()), "apply-heading-3", nullptr);
+            g_action_group_activate_action(G_ACTION_GROUP(window), "apply-heading-1", nullptr);
+            g_action_group_activate_action(G_ACTION_GROUP(window), "apply-heading-3", nullptr);
             doc->lock_shared();
             const size_t pagesAfter = doc->getPageCount();
             doc->unlock_shared();
-            const double defaultSize = this->control->getSettings()->getFont().getSize();
-            record(pagesBefore == pagesAfter && std::abs(defaultSize - 15.0) < 0.1, "heading-actions-no-target",
-                   "no selection/editor: no crash, pages=" + std::to_string(pagesAfter) +
-                           ", defaultFontSize=" + std::to_string(static_cast<long long>(defaultSize)));
+            const double sizeAfter = this->control->getSettings()->getFont().getSize();
+            const int hintsAfter = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(window), "xopp-heading-hint-count"));
+            record(pagesBefore == pagesAfter && std::abs(sizeBefore - sizeAfter) < 0.01 && hintsAfter > hintsBefore,
+                   "heading-actions-no-target",
+                   "hintDelta=" + std::to_string(hintsAfter - hintsBefore) + " marker=XOPP-HEADING-HINT pages=" +
+                           std::to_string(pagesAfter) + " fontUnchanged=" + (std::abs(sizeBefore - sizeAfter) < 0.01 ? "yes" : "no"));
             return;
         }
         case 11: {  // live search filter
