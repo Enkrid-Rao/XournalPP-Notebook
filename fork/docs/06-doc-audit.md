@@ -78,9 +78,9 @@
 R4/R5/R6 属于补全定义,不改架构。
 ---
 
-## 4. P4 上游 diff 审计(2026-12-05)
+## 4. 上游 diff 审计(2026-12-05,含 A3)
 
-P2.7/P3 的「上游 diff = Sidebar.cpp +2」口径在 P4 按批准放宽;P6.3/A1 后的**当前精确基线**:
+P2.7/P3 的「上游 diff = Sidebar.cpp +2」口径在 P4 按批准放宽;P6.3/A1/A3 后的**当前精确基线**:
 
 | 上游文件 | 新增 | 删除 | 说明 |
 |---|---:|---:|---|
@@ -88,10 +88,17 @@ P2.7/P3 的「上游 diff = Sidebar.cpp +2」口径在 P4 按批准放宽;P6.3/A
 | `src/core/control/actions/ActionDatabase.cpp` | +114 | 0 | 三个 `GSimpleAction` + 快捷键 + 析构清理 + P6.3 非模态提示 + A1 测试 hook |
 | `ui/mainmenubar.xml` | +14 | 0 | 三个菜单项 |
 | `src/core/control/jobs/AutosaveJob.cpp` | +136 | -38 | A1 in-place autosave + `.xopp.bak` + sidecar 回落 + 测试 hook |
+| `src/core/control/Control.cpp` | +85 | -12 | A3 模式调度(既有 poll)+ 主窗口 focus-out |
+| `src/core/control/settings/Settings.h` | +20 | -4 | A3 `AutosaveMode`/accessors/decision;旧 accessors 删除 |
+| `src/core/control/settings/Settings.cpp` | +62 | -15 | A3 持久化/迁移/默认值/decision |
+| `src/core/gui/dialog/SettingsDialog.cpp` | +23 | -13 | A3 combo/spin 读写 + spinner sensitive |
+| `ui/settings.glade` | +19 | -30 | A3 combo + 秒 spinner + 修正 help |
+| `po/zh_CN.po` | +22 | 0 | A3 新 msgid 中文 |
+| **A3 小计** | **+231** | **-74** | **net +157,低于 ~180 行预算** |
 | `src/core/control/actions/ActionProperties.h` | 0 | 0 | **未改** |
-| `src/core/control/Control.cpp` | 0 | 0 | **未改**;A1 setter 防护在 AutosaveJob 调用点 |
 | `src/core/enums/Action.enum.h` | 0 | 0 | **未改**(生成文件;不在允许清单) |
 | 其他上游文件 | 0 | 0 | |
+| **全部上游合计** | **+497** | **-74** | P4/P6.3/A1/A3 累计(含 A3 的 `Control.cpp`) |
 
 **偏差说明**:批准清单允许在 `ActionProperties.h` 加条目,但 action 条目必须对应 `Action` enum 值,
 而 `Action.enum.h`(生成文件)不在允许编辑清单内。为了不越界,三个 action 改为在允许的

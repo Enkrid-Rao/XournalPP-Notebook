@@ -100,6 +100,12 @@ private:
     std::shared_ptr<SElementData> element = std::make_shared<SElementData>();
 };
 
+enum class AutosaveMode : int {
+    OFF = 0,
+    ON_CHANGE = 1,
+    AFTER_DELAY = 2,
+    ON_WINDOW_CHANGE = 3,
+};
 class Settings {
 public:
     /*[[implicit]]*/ Settings(fs::path filepath);
@@ -275,10 +281,15 @@ public:
     bool isAutoloadPdfXoj() const;
     void setAutoloadPdfXoj(bool load);
 
-    int getAutosaveTimeout() const;
-    void setAutosaveTimeout(int autosave);
-    bool isAutosaveEnabled() const;
-    void setAutosaveEnabled(bool autosave);
+    AutosaveMode getAutosaveMode() const;
+    void setAutosaveMode(AutosaveMode mode);
+    int getAutosaveDelay() const;
+    void setAutosaveDelay(int seconds);
+
+    /// Pure decision function (no timers); used by Control and the selftest matrix.
+    static bool autosaveShouldWrite(AutosaveMode mode, bool modified, int secondsSinceChange,
+                                    int secondsSinceWrite, bool windowFocused, int delay);
+    static const char* autosaveModeName(AutosaveMode mode);
 
     bool getAddVerticalSpace() const;
     void setAddVerticalSpace(bool space);
@@ -895,6 +906,11 @@ private:
      *  Enable automatic save
      */
     bool autosaveEnabled{};
+
+    AutosaveMode autosaveMode{AutosaveMode::AFTER_DELAY};
+    int autosaveDelay{5};
+    bool autosaveModeSeen{false};
+    bool autosaveDelaySeen{false};
 
     /**
      * Allow scroll outside the page display area (horizontal)

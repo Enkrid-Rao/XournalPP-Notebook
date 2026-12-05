@@ -4686,4 +4686,26 @@ msgstr "Xournal++ 笔记文件"
 #: ../resources-templates/com.github.xournalpp.xournalpp.xml.in:12
 msgid "Xournal++ page template file"
 msgstr "Xournal++ 页面模板文件"
+#: ../ui/settings.glade
+msgid "Off"
+msgstr "关闭"
 
+#: ../ui/settings.glade
+msgid "On change"
+msgstr "更改时"
+
+#: ../ui/settings.glade
+msgid "After delay"
+msgstr "延迟后"
+
+#: ../ui/settings.glade
+msgid "On window change"
+msgstr "窗口切换时"
+
+#: ../ui/settings.glade
+msgid "seconds"
+msgstr "秒"
+
+#: ../ui/settings.glade
+msgid "<i>Autosave writes the document in place and keeps a one-generation backup as &lt;name&gt;.xopp.bak. Untitled documents are saved in ~/.cache/xournalpp/autosaves.</i>"
+msgstr "<i>自动保存会原地写入文档，并在旁边保留一代备份 &lt;name&gt;.xopp.bak。未命名文档保存在 ~/.cache/xournalpp/autosaves。</i>"

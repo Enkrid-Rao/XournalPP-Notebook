@@ -7,6 +7,7 @@
 #include <cstring>      // for strcmp
 #include <exception>    // for exception
 #include <type_traits>  // for add_const<>::type
+#include <algorithm>  // for clamp
 #include <utility>      // for pair, move, make_...
 
 #include <libxml/globals.h>    // for xmlFree, xmlInden...
@@ -122,9 +123,11 @@ void Settings::loadDefault() {
     this->disableScrollbarFadeout = false;
     this->disableAudio = false;
 
-    // Set this for autosave frequency in minutes.
+    // Legacy autosave fields (migration only; new configs use autosaveMode/autosaveDelay).
     this->autosaveTimeout = 3;
     this->autosaveEnabled = true;
+    this->autosaveMode = AutosaveMode::AFTER_DELAY;
+    this->autosaveDelay = 5;
 
     this->addHorizontalSpace = false;
     this->addHorizontalSpaceAmountRight = 150;
@@ -511,10 +514,20 @@ void Settings::parseItem(xmlDocPtr doc, xmlNodePtr cur) {
         this->sizeUnit = reinterpret_cast<const char*>(value);
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("audioFolder")) == 0) {
         this->audioFolder = fs::path(xoj::util::utf8(value));
+    } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autosaveMode")) == 0) {
+        const auto raw = g_ascii_strtoll(reinterpret_cast<const char*>(value), nullptr, 10);
+        if (raw >= static_cast<int>(AutosaveMode::OFF) && raw <= static_cast<int>(AutosaveMode::ON_WINDOW_CHANGE)) {
+            this->autosaveMode = static_cast<AutosaveMode>(raw);
+        }
+        this->autosaveModeSeen = true;
+    } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autosaveDelay")) == 0) {
+        const auto raw = g_ascii_strtoll(reinterpret_cast<const char*>(value), nullptr, 10);
+        this->autosaveDelay = std::clamp(static_cast<int>(raw), 1, 600);
+        this->autosaveDelaySeen = true;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autosaveEnabled")) == 0) {
         this->autosaveEnabled = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autosaveTimeout")) == 0) {
-        this->autosaveTimeout = g_ascii_strtoll(reinterpret_cast<const char*>(value), nullptr, 10);
+        this->autosaveTimeout = static_cast<int>(g_ascii_strtoll(reinterpret_cast<const char*>(value), nullptr, 10));
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("defaultViewModeAttributes")) == 0) {
         this->viewModes.at(PresetViewModeIds::VIEW_MODE_DEFAULT) =
                 settingsStringToViewMode(reinterpret_cast<const char*>(value));
@@ -821,6 +834,8 @@ void Settings::loadButtonConfig() {
 
 auto Settings::load() -> bool {
     xmlKeepBlanksDefault(0);
+    this->autosaveModeSeen = false;
+    this->autosaveDelaySeen = false;
 
     if (!fs::exists(filepath)) {
         g_warning("Settings file %s does not exist. Regenerating. ", filepath.string().c_str());
@@ -862,6 +877,21 @@ auto Settings::load() -> bool {
 
     loadButtonConfig();
     loadDeviceClasses();
+
+    bool migrateAutosave = false;
+    if (!this->autosaveModeSeen) {
+        this->autosaveMode = this->autosaveEnabled ? AutosaveMode::AFTER_DELAY : AutosaveMode::OFF;
+        migrateAutosave = true;
+    }
+    if (!this->autosaveDelaySeen) {
+        this->autosaveDelay = std::clamp(this->autosaveTimeout * 60, 1, 600);
+        migrateAutosave = true;
+    }
+    if (migrateAutosave) {
+        g_message("XOPP-AUTOSAVE: migrated legacy settings to mode=%s delay=%ds",
+                  autosaveModeName(this->autosaveMode), this->autosaveDelay);
+        save();
+    }
 
     // This must be done before the color palette to ensure the color names are translated properly
 #ifdef _WIN32
@@ -1096,8 +1126,8 @@ void Settings::save() {
     saveProperty("defaultPdfExportName", defaultPdfExportName.empty() ? "" : char_cast(defaultPdfExportName.c_str()),
                  root);
 
-    SAVE_BOOL_PROP(autosaveEnabled);
-    SAVE_INT_PROP(autosaveTimeout);
+    saveProperty("autosaveMode", static_cast<int>(this->autosaveMode), root);
+    SAVE_INT_PROP(autosaveDelay);
 
     SAVE_BOOL_PROP(addHorizontalSpace);
     SAVE_INT_PROP(addHorizontalSpaceAmountRight);
@@ -1376,28 +1406,45 @@ void Settings::setPageNumberInTitlebarShown(const bool shown) {
     save();
 }
 
-auto Settings::getAutosaveTimeout() const -> int { return this->autosaveTimeout; }
+auto Settings::getAutosaveMode() const -> AutosaveMode { return this->autosaveMode; }
 
-void Settings::setAutosaveTimeout(int autosave) {
-    if (this->autosaveTimeout == autosave) {
+void Settings::setAutosaveMode(AutosaveMode mode) {
+    if (this->autosaveMode == mode) {
         return;
     }
-
-    this->autosaveTimeout = autosave;
-
+    this->autosaveMode = mode;
     save();
 }
 
-auto Settings::isAutosaveEnabled() const -> bool { return this->autosaveEnabled; }
+auto Settings::getAutosaveDelay() const -> int { return this->autosaveDelay; }
 
-void Settings::setAutosaveEnabled(bool autosave) {
-    if (this->autosaveEnabled == autosave) {
+void Settings::setAutosaveDelay(int seconds) {
+    const int clamped = std::clamp(seconds, 1, 600);
+    if (this->autosaveDelay == clamped) {
         return;
     }
-
-    this->autosaveEnabled = autosave;
-
+    this->autosaveDelay = clamped;
     save();
+}
+
+auto Settings::autosaveModeName(AutosaveMode mode) -> const char* {
+    static constexpr const char* names[] = {"off", "on-change", "after-delay", "on-window-change"};
+    const int index = static_cast<int>(mode);
+    return index >= 0 && index < 4 ? names[index] : names[0];
+}
+
+bool Settings::autosaveShouldWrite(AutosaveMode mode, bool modified, int secondsSinceChange,
+                                   int secondsSinceWrite, bool windowFocused, int delay) {
+    if (!modified || mode == AutosaveMode::OFF) {
+        return false;
+    }
+    if (mode == AutosaveMode::ON_CHANGE) {
+        return secondsSinceWrite >= 2;
+    }
+    if (mode == AutosaveMode::AFTER_DELAY) {
+        return secondsSinceChange >= std::clamp(delay, 1, 600);
+    }
+    return !windowFocused;
 }
 
 auto Settings::getAddVerticalSpace() const -> bool { return this->addVerticalSpace; }

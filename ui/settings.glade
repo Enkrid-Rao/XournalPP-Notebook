@@ -191,8 +191,8 @@
   </object>
   <object class="GtkAdjustment" id="adjustmentTimeout">
     <property name="lower">1</property>
-    <property name="upper">100</property>
-    <property name="value">1</property>
+    <property name="upper">600</property>
+    <property name="value">5</property>
     <property name="step-increment">1</property>
     <property name="page-increment">10</property>
   </object>
@@ -349,8 +349,7 @@
                                       <object class="GtkLabel" id="label28">
                                         <property name="visible">True</property>
                                         <property name="can-focus">False</property>
-                                        <property name="label" translatable="yes">&lt;i&gt;If the document already was saved you can find it in the same folder with the extension .autosave.xopp
-If the file was not yet saved you can find it in ~/.cache/xournalpp/autosaves&lt;/i&gt;</property>
+                                        <property name="label" translatable="yes">&lt;i&gt;Autosave writes the document in place and keeps a one-generation backup as &amp;lt;name&amp;gt;.xopp.bak. Untitled documents are saved in ~/.cache/xournalpp/autosaves.&lt;/i&gt;</property>
                                         <property name="use-markup">True</property>
                                         <property name="wrap">True</property>
                                         <property name="max-width-chars">85</property>
@@ -367,13 +366,16 @@ If the file was not yet saved you can find it in ~/.cache/xournalpp/autosaves&lt
                                         <property name="visible">True</property>
                                         <property name="can-focus">False</property>
                                         <child>
-                                          <object class="GtkCheckButton" id="cbAutosave">
-                                            <property name="label" translatable="yes">Enable Autosaving</property>
-                                            <property name="name">cbAutosave</property>
+                                          <object class="GtkComboBoxText" id="comboAutosaveMode">
+                                            <property name="name">comboAutosaveMode</property>
                                             <property name="visible">True</property>
-                                            <property name="can-focus">True</property>
-                                            <property name="receives-default">False</property>
-                                            <property name="draw-indicator">True</property>
+                                            <property name="can-focus">False</property>
+                                            <items>
+                                              <item translatable="yes">Off</item>
+                                              <item translatable="yes">On change</item>
+                                              <item translatable="yes">After delay</item>
+                                              <item translatable="yes">On window change</item>
+                                            </items>
                                           </object>
                                           <packing>
                                             <property name="expand">False</property>
@@ -387,21 +389,8 @@ If the file was not yet saved you can find it in ~/.cache/xournalpp/autosaves&lt
                                             <property name="visible">True</property>
                                             <property name="can-focus">False</property>
                                             <child>
-                                              <object class="GtkLabel" id="lbAutosaveTimeout1">
-                                                <property name="name">lbAutosaveTimeout1</property>
-                                                <property name="visible">True</property>
-                                                <property name="can-focus">False</property>
-                                                <property name="label" translatable="yes">every</property>
-                                              </object>
-                                              <packing>
-                                                <property name="expand">False</property>
-                                                <property name="fill">True</property>
-                                                <property name="position">0</property>
-                                              </packing>
-                                            </child>
-                                            <child>
-                                              <object class="GtkSpinButton" id="spAutosaveTimeout">
-                                                <property name="name">spAutosaveTimeout</property>
+                                              <object class="GtkSpinButton" id="spAutosaveDelay">
+                                                <property name="name">spAutosaveDelay</property>
                                                 <property name="visible">True</property>
                                                 <property name="can-focus">True</property>
                                                 <property name="adjustment">adjustmentTimeout</property>
@@ -410,20 +399,20 @@ If the file was not yet saved you can find it in ~/.cache/xournalpp/autosaves&lt
                                                 <property name="expand">False</property>
                                                 <property name="fill">True</property>
                                                 <property name="padding">10</property>
-                                                <property name="position">1</property>
+                                                <property name="position">0</property>
                                               </packing>
                                             </child>
                                             <child>
-                                              <object class="GtkLabel" id="lbAutosaveTimeout2">
-                                                <property name="name">lbAutosaveTimeout2</property>
+                                              <object class="GtkLabel" id="lbAutosaveDelay2">
+                                                <property name="name">lbAutosaveDelay2</property>
                                                 <property name="visible">True</property>
                                                 <property name="can-focus">False</property>
-                                                <property name="label" translatable="yes">minutes</property>
+                                                <property name="label" translatable="yes">seconds</property>
                                               </object>
                                               <packing>
                                                 <property name="expand">False</property>
                                                 <property name="fill">True</property>
-                                                <property name="position">2</property>
+                                                <property name="position">1</property>
                                               </packing>
                                             </child>
                                           </object>

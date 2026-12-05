@@ -8,7 +8,7 @@
 ## Fork: OneNote-style notebook sidebar
 
 This fork adds a notebook tree (notebook → section → page) with hashed colors and an in-page heading
-outline. The upstream diff is intentionally small and audited as of P4:
+outline. The upstream diff is intentionally small and audited as of A3:
 
 | Upstream file | Added lines | Purpose |
 |---|---:|---|
@@ -18,12 +18,20 @@ outline. The upstream diff is intentionally small and audited as of P4:
 | `src/core/control/jobs/AutosaveJob.cpp` | **+136 / -38** | A1 in-place autosave + `.xopp.bak` + sidecar fallback + one-shot test hook |
 | `src/core/control/actions/ActionProperties.h` | **+0** | untouched: `Action.enum.h` is outside the approved edit list, so the actions are registered directly in `ActionDatabase.cpp` instead of adding enum entries |
 | `src/core/enums/Action.enum.h` | **+0** | untouched |
-| `src/core/control/Control.cpp` | **+0** | A1 setter guard is at the AutosaveJob call site; the literal Control.cpp guard was not added to keep this file at 0 |
+| `src/core/control/Control.cpp` | **+85 / -12** | A3 mode scheduling in the existing changed-document poll + focus-out hook; no A1 setter guard |
+| `src/core/control/settings/Settings.h` | **+20 / -4** | A3 `AutosaveMode`, accessors, pure decision function; legacy accessors removed |
+| `src/core/control/settings/Settings.cpp` | **+62 / -15** | A3 persist/migrate/defaults + decision function; old keys read only for migration |
+| `src/core/gui/dialog/SettingsDialog.cpp` | **+23 / -13** | A3 combo/spin load/save + spinner sensitivity |
+| `ui/settings.glade` | **+19 / -30** | A3 combo + seconds spin + corrected help text |
+| `po/zh_CN.po` | **+22 / 0** | A3 new msgids translated (Chinese) |
 | all other upstream files | **+0** | |
+
+A3 total upstream diff: **+231 / -74 = net +157** (below the ~180-line A3 budget); no new
+upstream files. A1 still owns the write path; A3 only decides when to queue `AutosaveJob`.
 
 New code lives under `src/core/gui/sidebar/notebook/` (`SidebarNotebook`, `NotebookColors`, `NotebookRow`, `NotebookUiState`).
 
-P5 adds **new files only**: 8 SVG icons under `ui/icons*` (notebook/section × four theme dirs) and 2 sources
+P5 adds **new files only**: 8 SVG icons under `ui/icons*` (notebook/section x four theme dirs) and 2 sources
 (`NotebookUiState.h/.cpp`); the upstream edit baseline below is **unchanged**.
 The heading actions apply the size (26/20/15) through `Control::fontChanged`: selected text and an open
 text editor are updated as one undoable step, and the default text tool size is updated too. Font weight

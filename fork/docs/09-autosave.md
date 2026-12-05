@@ -1,194 +1,155 @@
-# 自动保存改造(独立线,代号 A)
+# 自动保存(A 线: A1 写盘 + A3 模式)
 
-> **状态(2026-12-05):A1 已完成。** 有路径文档就地原子覆盖 + `<name>.xopp.bak` 一代备份;
-> 未命名文档仍写 config/cache sidecar;失败回落 sidecar 并只报错一次。A2(空闲防抖)未做。
-
-> 与侧栏/页内目录**完全无关**,改的文件也不重叠。建议作为独立分支推进,
-> 不要和 P2 混在一个提交里,否则 rebase 冲突面会从「3 个文件」扩到「6 个」。
+> **状态(2026-12-05): A1 + A3 完成。**
+> A1 的写盘路径不变:有路径文档就地原子覆盖 + `<name>.xopp.bak`;未命名文档写
+> `~/.cache/xournalpp/autosaves/<pid>.xopp`;失败回落 sidecar 且只报错一次。
+> A3 只增加「何时触发」的模式选择;所有模式最终都进同一个 `AutosaveJob`。
+> **没有** `setLastAutosaveFile(docPath)` 防御式 guard,因为 A1 已确认不调用它。
 
 ---
 
-## 1. 现在的机制(源码实读)
+## 1. 模式模型(最终)
 
-| 环节 | 现状 | 出处 |
+```cpp
+enum class AutosaveMode : int {
+    OFF = 0,
+    ON_CHANGE = 1,
+    AFTER_DELAY = 2,
+    ON_WINDOW_CHANGE = 3,
+};
+```
+
+| 模式 | combo 文案 | 行为 |
 |---|---|---|
-| 触发 | `g_timeout_add_seconds(autosaveTimeout * 60)` —— **单位是分钟** | `Control.cpp:345` |
-| 开关 | `Settings::isAutosaveEnabled()`;设置界面已有 `cbAutosave` + `spAutosaveTimeout` | `SettingsDialog.cpp:87,409` |
-| 执行 | `AutosaveJob` 丢进 scheduler 后台跑,`JOB_PRIORITY_NONE` | `Control.cpp:331-333` |
-| **落点** | **有路径** → 同目录隐藏文件 `.<name>.autosave.xopp`<br>**无路径**(未命名) → 配置/缓存目录 | `AutosaveJob.cpp:32-40` |
-| 写入 | 先写 `<file>~`,再 `safeRenameFile` 换入,旧文件暂存 `.swap` 后删除 —— **已经做了原子替换** | `AutosaveJob.cpp:50-72` |
-| 标记 | `documentAutosaved()` → 只更新 `autosavedUndo`,**不清「已修改」标志** | `UndoRedoHandler.cpp:223` |
-| 善后 | 正常保存/关闭时 `deleteLastAutosaveFile()` 删掉副文件 | `Control.cpp:237-249` |
-| 恢复 | 启动时若发现 emergencysave / autosave 文件 → 弹出恢复对话框 | `XournalMain.cpp` / `CrashHandler` |
+| `OFF` | Off / 关闭 | 永不自动保存 |
+| `ON_CHANGE` | On change / 更改时 | 修改后尽快保存;节流:同一文档最多每 **2 s** 一次,且只在确实 modified 时 |
+| `AFTER_DELAY` | After delay / 延迟后 | 最后一次修改后 `autosaveDelay` 秒保存;默认 **5 s**,范围 **1..600** |
+| `ON_WINDOW_CHANGE` | On window change / 窗口切换时 | 主窗口失焦时,若 modified 则保存一次 |
 
-关键结论:**它已经是「原子写入 + 后台线程」,缺的只是「写到真文件而不是新建副文件」以及「清掉已修改标志」。**
+所有模式共用 A1 的 `AutosaveJob::run()`:
+- 有路径:备份 `<name>.xopp.bak` → 写 `<name>.xopp~` → `safeRenameFile` 覆盖;
+- 成功调 `documentSaved()`(清 modified)且不调用 `setLastAutosaveFile()`;
+- 失败回落 sidecar;错误只弹一次;
+- 未命名文档继续写 `Util::getAutosaveFilepath()`。
 
 ---
 
-## 2. 目标行为(真自动保存)
+## 2. 设置持久化 / 默认值 / 迁移
 
-开启自动保存时:
+`settings.xml` 只写两个新 key:
 
-| 情形 | 行为 |
+```xml
+<property name="autosaveMode" value="2"/>
+<property name="autosaveDelay" value="5"/>
+```
+
+| 情形 | 结果 |
 |---|---|
-| 文档**有路径** | 直接原子覆盖原文件;成功后按「已保存」处理(不再提示未保存) |
-| 文档**未命名** | 维持现状:写副文件到配置目录(不可能无声保存一个没名字的文件) |
-| 写入失败(只读/磁盘满/被占用) | 回落到副文件,并且**只提示一次**,不弹模态轰炸 |
+| 新配置(文件不存在) | `AFTER_DELAY`,delay **5 s** |
+| 文件有 `autosaveMode`/`autosaveDelay` | 直接使用;delay clamp 1..600 |
+| 文件缺 `autosaveMode` | 显式迁移:`autosaveEnabled ? AFTER_DELAY : OFF` |
+| 文件缺 `autosaveDelay` | 显式迁移:`clamp(autosaveTimeout * 60, 1, 600)` |
+| 迁移后 | 立即 `save()` 写新 key;之后 `save()` 不再写 `autosaveEnabled` / `autosaveTimeout` |
 
-不在本次范围:空闲防抖(现在是分钟级定时器)、多实例检测、文件外部修改检测。
-
----
-
-## 3. ⚠️ 必须避开的坑:`deleteLastAutosaveFile()` 会删文件
-
-`Control::deleteLastAutosaveFile()` 的实现是**无条件 `fs::remove(lastAutosaveFilename)`**:
-
-```cpp
-void Control::deleteLastAutosaveFile() {
-    if (fs::exists(this->lastAutosaveFilename)) {
-        fs::remove(this->lastAutosaveFilename);     // ← 直接删
-    }
-    this->lastAutosaveFilename.clear();
-}
-```
-
-它会在**正常保存后、关闭文档时**被调用(`Control.cpp:182` 一带)。
-
-**如果就地保存时顺手调用了 `control->setLastAutosaveFile(doc->getFilepath())`,
-那么用户下一次保存或关窗口,自己的 `.xopp` 就会被删掉。**
-
-对策:就地保存分支**绝不调用** `setLastAutosaveFile()`;同时在该函数入口加一条防御:
-`if (newAutosaveFile == doc->getFilepath()) return;`(或断言),避免以后被人改回去。
+旧 key 只在这一次迁移中读取;新配置/迁移后文件里只有 `autosaveMode` + `autosaveDelay`。
+实测:
+`autosaveEnabled=true, autosaveTimeout=3` → `mode=2, delay=180`,旧 key 消失。
 
 ---
 
-## 4. 改动方案(最小补丁,只动 `AutosaveJob.cpp`)
+## 3. 调度实现(Control.cpp)
 
-### 4.1 目标文件名
+**唯一调度器是既有的 changed-document poll**:
+`changeTimout = g_timeout_add_seconds(..., checkChangedDocument)`。
+
+| 模式 | poll 间隔 | 决策 |
+|---|---:|---|
+| `ON_CHANGE` | **2 s** | modified && 距上次写入 ≥ 2 s |
+| `AFTER_DELAY` | **1 s** | modified && 距最后修改 ≥ delay |
+| `ON_WINDOW_CHANGE` | 5 s(仅为页面刷新) | 只在主窗口 `focus-out-event` 决策 |
+| `OFF` | 5 s(仅为页面刷新) | 不进入 autosave |
+
+- 「最后修改时间」来自既有 `Control::undoRedoChanged()`(每次 undo 栈变化),不新增
+  document modification hook。
+- ON_CHANGE **没有**新增 notification hook,只是把既有 poll 从 5 s 降到 2 s。
+- ON_WINDOW_CHANGE 只增加一个 `focus-out-event` 连接;无其它窗口事件。
+- 每次真正写都 `new AutosaveJob(control)` 走既有 scheduler/A1 写盘。
+
+### 判定函数(selftest 不依赖 wall clock)
+
 ```cpp
-auto filepath = doc->getFilepath();
-bool inPlace = !filepath.empty() && settings->isAutosaveEnabled();
-if (filepath.empty()) {
-    filepath = Util::getAutosaveFilepath();          // 未命名:保持现状
-} else if (!inPlace) {
-    filepath.replace_filename(fs::path(".") += filepath.filename());
-    Util::clearExtensions(filepath);
-    filepath += ".autosave.xopp";                    // 旧行为(可保留为回落)
-}
-```
-注意 `clearExtensions()` 会把 `汇编.xopp` 变成 `汇编`,旧的副文件名是
-`.汇编.autosave.xopp`。就地模式**不要**经过这两步。
-
-### 4.2 写盘顺序(保持不变,只换目标 + 加备份)
-```
-1. 备份:现有 <doc>.xopp  →  <doc>.xopp.bak(覆盖上一代,只留 1 份)
-2. 写 <doc>.xopp~ (临时)
-3. safeRenameFile(<doc>.xopp~ , <doc>.xopp)     // 同目录 rename,原子
-4. documentSaved()  而不是 documentAutosaved()
-5. 不调用 setLastAutosaveFile()
-```
-第 1 步的 `.bak` 是**唯一**在「保存逻辑本身出错」时保住用户数据的东西,不要省。
-
-### 4.3 失败回落
-```cpp
-if (写入真文件失败) {
-    切回副文件路径,重写一次;
-    用一个 static bool 只提示一次,不要每次弹窗;
-}
+Settings::autosaveShouldWrite(mode, modified,
+                              secondsSinceChange,
+                              secondsSinceWrite,
+                              windowFocused,
+                              delay)
 ```
 
-### 4.4 与「已修改」标志的关系
-`AutosaveJob::run()` 开头现在调 `documentAutosaved()`。就地保存成功后需要
-**再**调 `documentSaved()`(存在,`UndoRedoHandler.cpp:227`),让标题栏不再显示已修改,
-关闭时不再问「是否保存」。
+规则:
+- OFF → false;
+- ON_CHANGE → `modified && secondsSinceWrite >= 2`;
+- AFTER_DELAY → `modified && secondsSinceChange >= clamp(delay,1,600)`;
+- ON_WINDOW_CHANGE → `modified && !windowFocused`。
 
-> 注意:这会让「关窗口不提示」成为默认体验。这正是真自动保存的语义,
-> 但也意味着**用户失去了最后一次反悔的机会** —— 所以 §4.2 的 `.bak` 不是可选项。
+selftest `autosave-mode-matrix` 直接断言这四条路径。
+
+### 日志格式
+
+```
+XOPP-AUTOSAVE: mode=<off|on-change|after-delay|on-window-change> action=write|skip reason=<...>
+```
+
+每次 poll 在 modified 时输出 skip/write;focus-out 每次输出 write/skip。写 job 内部继续打印
+`writing in-place` / `backup` / `in-place success`。
 
 ---
 
-## 5. 风险登记
+## 4. 设置界面
 
-| 风险 | 说明 | 处置 |
+`Save/Load` 页:
+
+- `GtkComboBoxText comboAutosaveMode`:Off / On change / After delay / On window change;
+- `GtkSpinButton spAutosaveDelay`:1..600, step 1, label `seconds`;
+- spinner 只在 `AFTER_DELAY` sensitive,其它模式灰掉;
+- help text 更正为:自动保存**原地**写入,旁边保留一代 `name.xopp.bak`;未命名写
+  `~/.cache/xournalpp/autosaves`;
+- zh_CN 全部新 msgid 有中文;截图 `build/evidence/A3-preferences.png`。
+
+---
+
+## 5. 为什么不做 A2(空闲防抖)
+
+`ON_CHANGE` 已经是「有修改就尽快保存,最多 2 s 一次」;它天然覆盖了 A2 想解决的
+「连续输入时不要每个事件都写」问题。再叠一个 idle debounce 只会:
+1. 与 `AFTER_DELAY` 的语义重叠;
+2. 增加一个额外 timer/状态机;
+3. 让「修改后多久落盘」变得不可解释。
+
+所以 **A2 明确不做**。需要「停手后 N 秒再存」的用户选 `AFTER_DELAY`。
+
+---
+
+## 6. 实机行为(证据)
+
+| 模式 | 操作 | 结果 |
 |---|---|---|
-| 静默覆盖 | 用户以为没保存,其实文件已被改 | `.bak` 一代备份 + 状态栏/日志留痕 |
-| 同一文件开两个实例 | 无文件锁,后写者覆盖前者 | 已知限制,写进文档;不做锁 |
-| 云同步(OneDrive 等) | 每次自动保存都触发上传/冲突 | 已知限制;用户可关自动保存 |
-| 保存中途崩溃 | 原子 rename 保护,原文件不会半截 | 已由现有 `safeRenameFile` 覆盖 |
-| 大文档卡顿 | 后台 job,已线程化;仅 rename 变重 | 可接受;后续再做空闲防抖 |
-| `.bak` 污染笔记目录 | 每个被编辑过的文档旁多一个文件 | 可改放配置目录(代价:恢复时找不到);MVP 先放旁边 |
-| **误删真文件** | 见 §3 | 入口加防御 + 代码注释 |
+| OFF | 编辑 1 次,等 15 s | **0** writes;文件 hash 不变 |
+| AFTER_DELAY=5 | 编辑 1 次 | **1** write at ~5.3 s;再等 10 s+ 无写入 |
+| ON_CHANGE | 编辑 2 次,间隔 3 s | **2** writes |
+| ON_CHANGE | 连续编辑 30 次 / 9 s | **3** writes(≤5,不是每事件一次) |
+| ON_WINDOW_CHANGE | 编辑后保持焦点 ~14 s | **0** writes;切走焦点后 **1** write |
+
+回归:
+- `.xopp.bak` 保存前版本(hash 与编辑前原文件一致);
+- 自动保存后硬 timeout 关闭,文件仍是有效 gzip XML;
+- 迁移:mode=2 delay=180,新 key 写回,旧 key 移除。
 
 ---
 
-## 6. 验收
+## 7. 已知限制
 
-| # | 场景 | 通过标准 |
-|---|---|---|
-| 1 | 打开有路径的文档,改几笔,等自动保存 | 原 `.xopp` 的 mtime 更新;**没有**新的 `.autosave.xopp` |
-| 2 | 同上,然后关窗口 | **不提示**保存;重开内容是最新的 |
-| 3 | 同上,检查目录 | 存在 `<name>.xopp.bak`,内容为**上一次**的版本 |
-| 4 | 未命名新文档,等自动保存 | 出现副文件(配置目录),行为与现在一致 |
-| 5 | 把 `.xopp` 设为只读,再等自动保存 | 不崩溃、不丢改动、回落副文件、只提示一次 |
-| 6 | 自动保存成功后正常「另存为」 | 旧副文件被清理,不残留 |
-| 7 | 自动保存后 Ctrl+Z 回退 | 撤销仍然可用(撤销栈在内存,不受影响) |
-| 8 | 关窗口 | 用户的 `.xopp` **仍然存在**(§3 的回归测试,最重要) |
-
----
-
-## 7. 工作量
-
-- 4.1–4.4 全部集中在 `AutosaveJob.cpp`:**约 80–120 行改动,半天**。
-- 若要做「空闲防抖」(编辑后 3 秒保存),需要接 `DocumentListener` 并改造
-  `Control::enableAutosave()` 的 `g_timeout_add_seconds` → **再加 1 天**,建议放到 A2。
-- 设置界面**不需要改**(复用现有 `cbAutosave` 开关);若要「自动保存模式」三选一,
-  才需要动 `ui/settings.glade`,不建议现在做。
-
----
-
-## 8. 建议
-
-1. 作为**独立分支** `autosave-inplace` 开发,不混进 P2。
-2. 先做 §4 的 MVP,把 §6 的 8 条测试跑完 —— 尤其是第 8 条(关窗口后文件还在)。
-3. A2(空闲防抖)等 P3 之后再排,因为两者的收益不在同一优先级上。
----
-
-## 9. A1 实装结果(2026-12-05)
-
-### 9.1 实装行为
-
-- `Document::getFilepath()` 非空 → **in-place**:
-  1. 现有 `<doc>.xopp` 复制到 `<doc>.xopp.bak`(覆盖上一代);
-  2. 写 `<doc>.xopp~`;
-  3. `Util::safeRenameFile(temp, doc)` 原子替换;
-  4. `UndoRedoHandler::documentSaved()` 清 modified flag;
-  5. **不调用** `Control::setLastAutosaveFile(doc)`。
-- 未命名文档 → 仍写 `Util::getAutosaveFilepath()`(config/cache sidecar)。
-- in-place 任一失败(备份/写/rename)→ 回落 sidecar(`.<name>.autosave.xopp` 或 config cache),
-  并保留原始 `.xopp` 不动;错误经静态 `std::atomic<bool>` 只报一次。
-- 写失败时清理 `.xopp~` 临时文件,不留 stray。
-- 测试 hook:`XOPP_AUTOSAVE_SELFTEST=run` 在 ActionDatabase 构造后 ~1.5 s 排入**恰好一个** `AutosaveJob`;
-  正常路径无 debug 行为。
-
-### 9.2 setter 防护
-
-危险点仍是 `Control::deleteLastAutosaveFile()` 无条件 `fs::remove(lastAutosaveFilename)`。
-本轮在**调用点**保证 in-place 分支永不把文档路径交给 setter;sidecar 分支才调用,且调用前再比较
-`sidecar != doc->getFilepath()`。回归测试 8(硬关闭后 `.xopp` 仍存在)已 PASS。
-
-> 说明:09 §3 的「在 `Control::setLastAutosaveFile()` 入口加 guard」需要修改 `Control.cpp`。
-> 本轮上游 edit 约束只允许新增 `AutosaveJob.cpp` 一个文件,因此**没有**改 `Control.cpp`;
-> 防护落在 AutosaveJob 调用点。若后续放宽基线,应在 Control.cpp 补那 3 行 guard。
-
-### 9.3 验收(8 项)
-
-| # | 结果 |
-|---|---|
-| 1 mtime/内容更新、无 `.autosave.xopp` | **PASS**(hash 变化、mtime 更新、sidecar=false、temp=false) |
-| 2 `.xopp.bak` = 上一版 | **PASS**(`bak hash == original before`) |
-| 3 未命名 sidecar | **PASS**(`INetCache/.../autosaves/<pid>.xopp` 存在) |
-| 4 只读回落 | **PASS**(原文件 hash 不变、sidecar 存在、错误 exactly once、无 `.xopp~`) |
-| 5 modified flag 清除 | **PASS**(日志 `documentSaved ... canUndo=0 canRedo=0 isChangedAutosave=0`;未做“先编辑再自动保存”的 GUI 场景) |
-| 6 正常保存后无 stray | **HUMAN**(正常保存触发需 UI;in-place 本身不产生 sidecar/temp) |
-| 7 自动保存后 Ctrl+Z | **HUMAN**(撤销栈在内存;需真实按键确认) |
-| 8 硬关闭后 `.xopp` 存在 | **PASS**(timeout 强制结束后文件存在) |
+- 云同步目录会看到频繁写入;用户可切 OFF/ON_WINDOW_CHANGE。
+- 同一文件多实例无文件锁,后写覆盖先写。
+- ON_WINDOW_CHANGE 依赖主窗口 focus-out;某些窗口管理器把焦点给子窗口时行为需人工确认。
+- 未命名文档仍只能写 sidecar,不会被静默命名。
+- 自动保存成功会清 modified,关窗口不再提示;`.bak` 是最后一代反悔点。

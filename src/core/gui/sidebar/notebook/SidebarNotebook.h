@@ -99,6 +99,8 @@ private:
     void saveExpansionState();
     void scheduleExpansionSave();
     static gboolean onExpansionSaveTick(gpointer data);
+    void performA3Edit();
+    static gboolean a3EditTick(gpointer data);
     void updateMetaVisibility(int width);
     static void onRootSizeAllocate(GtkWidget* widget, GdkRectangle* allocation, SidebarNotebook* self);
     void applySearchFilter();
@@ -227,6 +229,9 @@ private:
     int lastPitchRows = 0;
     bool searchTestNotebookExpanded = false;
     bool searchTestSectionExpanded = false;
+    int a3EditsRemaining = 0;
+    int a3EditIntervalMs = 3000;
+    int a3EditIndex = 0;
     std::map<double, bool> headingExpanded;
     size_t headingStatePage = static_cast<size_t>(-1);
 };

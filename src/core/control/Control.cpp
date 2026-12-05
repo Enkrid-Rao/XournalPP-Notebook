@@ -9,6 +9,7 @@
 #include <optional>    // for opti...
 #include <regex>       // for regex
 #include <string>      // for string
+#include <unordered_map>  // for autosave runtime state
 #include <utility>     // for move
 
 #include "control/AudioController.h"                             // for Audi...
@@ -120,6 +121,67 @@
 
 using std::string;
 
+namespace {
+
+struct AutosaveState {
+    gint64 changeUs = 0;
+    gint64 writeUs = 0;
+};
+std::unordered_map<Control*, AutosaveState> autosaveState;
+
+auto secondsSince(gint64 now, gint64 then) -> int {
+    if (then <= 0) {
+        return 1 << 30;
+    }
+    return static_cast<int>(std::clamp<gint64>((now - then) / G_USEC_PER_SEC, 0, (1 << 30) - 1));
+}
+
+void logAttempt(AutosaveMode mode, const char* action, const char* reason) {
+    g_message("XOPP-AUTOSAVE: mode=%s action=%s reason=%s", Settings::autosaveModeName(mode), action, reason);
+}
+
+void queueAutosave(Control* c, AutosaveMode mode, const char* reason) {
+    logAttempt(mode, "write", reason);
+    auto* job = new AutosaveJob(c);
+    c->getScheduler()->addJob(job, JOB_PRIORITY_NONE);
+    job->unref();
+}
+
+void autosavePoll(Control* c) {
+    Settings* s = c->getSettings();
+    const AutosaveMode mode = s->getAutosaveMode();
+    if ((mode != AutosaveMode::ON_CHANGE && mode != AutosaveMode::AFTER_DELAY) ||
+        !c->getUndoRedoHandler()->isChangedAutosave()) {
+        return;
+    }
+    const gint64 now = g_get_monotonic_time();
+    AutosaveState& state = autosaveState[c];
+    state.changeUs = state.changeUs ? state.changeUs : now;
+    const int change = secondsSince(now, state.changeUs);
+    const int write = secondsSince(now, state.writeUs);
+    if (Settings::autosaveShouldWrite(mode, true, change, write, true, s->getAutosaveDelay())) {
+        state.writeUs = now;
+        queueAutosave(c, mode, mode == AutosaveMode::ON_CHANGE ? "on-change" : "after-delay");
+    } else {
+        logAttempt(mode, "skip", mode == AutosaveMode::ON_CHANGE ? "throttle" : "delay-pending");
+    }
+}
+
+gboolean onWindowFocusOut(GtkWidget*, GdkEventFocus*, Control* c) {
+    const AutosaveMode mode = c->getSettings()->getAutosaveMode();
+    if (mode != AutosaveMode::ON_WINDOW_CHANGE) {
+        return FALSE;
+    }
+    if (c->getUndoRedoHandler()->isChangedAutosave()) {
+        autosaveState[c].writeUs = g_get_monotonic_time();
+        queueAutosave(c, mode, "focus-out");
+    } else {
+        logAttempt(mode, "skip", "unmodified");
+    }
+    return FALSE;
+}
+
+}  // namespace
 Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool disableAudio): gtkApp(gtkApp) {
     this->undoRedo = new UndoRedoHandler(this);
     this->undoRedo->addUndoRedoListener(this);
@@ -176,8 +238,11 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool di
 }
 
 Control::~Control() {
-    g_source_remove(this->changeTimout);
-    this->enableAutosave(false);
+    if (this->changeTimout) {
+        g_source_remove(this->changeTimout);
+        this->changeTimout = 0;
+    }
+    autosaveState.erase(this);
 
     deleteLastAutosaveFile();
     this->scheduler->stop();
@@ -266,6 +331,8 @@ auto Control::checkChangedDocument(Control* control) -> bool {
     control->changedPages.clear();
     control->doc->unlock_shared();
 
+    autosavePoll(control);
+
     // Call again
     return true;
 }
@@ -319,7 +386,8 @@ void Control::initWindow(MainWindow* win) {
 
     this->clipboardHandler = new ClipboardHandler(this, win->getXournal()->getWidget());
 
-    this->enableAutosave(settings->isAutosaveEnabled());
+    g_signal_connect(win->getWindow(), "focus-out-event", G_CALLBACK(onWindowFocusOut), this);
+    this->enableAutosave(settings->getAutosaveMode() != AutosaveMode::OFF);
 }
 
 auto Control::autosaveCallback(Control* control) -> bool {
@@ -336,15 +404,16 @@ auto Control::autosaveCallback(Control* control) -> bool {
 }
 
 void Control::enableAutosave(bool enable) {
-    if (this->autosaveTimeout) {
-        g_source_remove(this->autosaveTimeout);
-        this->autosaveTimeout = 0;
+    // The page-change poll is the single scheduler. ON_CHANGE lowers it to 2 s;
+    // AFTER_DELAY uses 1 s so the configured delay is respected within a second.
+    if (this->changeTimout) {
+        g_source_remove(this->changeTimout);
+        this->changeTimout = 0;
     }
-
-    if (enable) {
-        auto timeout = guint(settings->getAutosaveTimeout()) * 60U;
-        this->autosaveTimeout = g_timeout_add_seconds(timeout, xoj::util::wrap_v<autosaveCallback>, this);
-    }
+    const AutosaveMode mode = enable ? settings->getAutosaveMode() : AutosaveMode::OFF;
+    const guint interval = mode == AutosaveMode::ON_CHANGE ? 2 : mode == AutosaveMode::AFTER_DELAY ? 1 : 5;
+    this->changeTimout = g_timeout_add_seconds(interval, xoj::util::wrap_v<checkChangedDocument>, this);
+    g_message("XOPP-AUTOSAVE: schedule mode=%s poll=%us", Settings::autosaveModeName(mode), interval);
 }
 
 void Control::updatePageNumbers(size_t page, size_t pdfPage) {
@@ -1126,6 +1195,10 @@ auto Control::getCurrentPage() -> PageRef {
 }
 
 void Control::undoRedoChanged() {
+    if (this->settings && this->undoRedo && this->settings->getAutosaveMode() != AutosaveMode::OFF &&
+        undoRedo->isChangedAutosave()) {
+        autosaveState[this].changeUs = g_get_monotonic_time();
+    }
     this->actionDB->enableAction(Action::UNDO, undoRedo->canUndo());
     this->actionDB->enableAction(Action::REDO, undoRedo->canRedo());
 
@@ -1451,7 +1524,7 @@ void Control::showSettings() {
                 ctrl->win->updateScrollbarSidebarPosition();
                 ctrl->updateWindowTitle();
 
-                ctrl->enableAutosave(settings->isAutosaveEnabled());
+                ctrl->enableAutosave(settings->getAutosaveMode() != AutosaveMode::OFF);
 
                 ctrl->zoom->setZoomStep(settings->getZoomStep() / 100.0);
                 ctrl->zoom->setZoomStepScroll(settings->getZoomStepScroll() / 100.0);

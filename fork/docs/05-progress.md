@@ -4,21 +4,51 @@
 
 ---
 
----
+## 2026-12-05 — **A3 通过:VS Code 风格自动保存模式**
 
----
+- 提交:`A3`（本轮唯一 commit,hash 见最终汇报/git log）。
+- 最终决定:**实现模式选择,不是缩短 interval**。没有 A2(idle debounce),没有
+  `setLastAutosaveFile` 防御式 guard,没有 UI 重设计。
+- 模式:`OFF / ON_CHANGE / AFTER_DELAY / ON_WINDOW_CHANGE`;新配置默认 **AFTER_DELAY 5 s**。
+- 调度:
+  - 唯一 poll 是既有 `checkChangedDocument`;ON_CHANGE 2 s、AFTER_DELAY 1 s、其它 5 s;
+  - ON_CHANGE 用距上次写入 ≥2 s 节流;AFTER_DELAY 用最后修改时间(既有 `undoRedoChanged`);
+  - ON_WINDOW_CHANGE 只在主窗口 `focus-out-event` 写一次;
+  - 所有模式都进既有 `AutosaveJob`,A1 的 in-place/.bak/sidecar 路径未改。
+- 设置:
+  - `autosaveMode` + `autosaveDelay`(1..600)持久化;旧 `autosaveEnabled`/`autosaveTimeout`
+    只在迁移时读一次,迁移后写回新 key 并删除旧 key;
+  - Preferences 用 combo + seconds spinner;spinner 仅 AFTER_DELAY sensitive;
+  - help text 更正为原地写入 + `name.xopp.bak`;zh_CN 新 msgid 全部中文;
+  - 截图 `build/evidence/A3-preferences.png`。
+- 上游 diff(相对 P8 后 / 原 baseline):
+  - `Control.cpp` **+85/-12**;
+  - `Settings.h` **+20/-4**;
+  - `Settings.cpp` **+62/-15**;
+  - `SettingsDialog.cpp` **+23/-13**;
+  - `ui/settings.glade` **+19/-30**;
+  - `po/zh_CN.po` **+22/0**;
+  - A3 总计 **+231/-74 = net +157**,新上游文件 0(均在既有允许文件内)。
+- 实机写行为(真实文件 + 日志):
 
----
+  | 模式 | 操作 | writes |
+  |---|---|---:|
+  | OFF | 编辑 1 次,等 15 s | **0** |
+  | AFTER_DELAY=5 | 编辑 1 次 | **1**(~5.3 s);再等 10 s+ 无写入 |
+  | ON_CHANGE | 编辑 2 次,间隔 3 s | **2** |
+  | ON_CHANGE | 连续编辑 30 次 / 9 s | **3**(≤5) |
+  | ON_WINDOW_CHANGE | 编辑后保持焦点 ~14 s | **0**;失焦后 **1** |
+  | 迁移 old enabled=true/timeout=3 | load | mode=2, delay=180,新 key 写回 |
+- 回归:`.bak` hash 等于编辑前原文件;自动保存后 timeout 关闭文件仍是有效 gzip XML;
+  `.bak` 仍为上一代。
+- selftest **26/26 PASS**(P8 的 25 项全绿 + 新增 `autosave-mode-matrix`);
+  矩阵直接断言四个模式的 decision function,不依赖 wall clock。
+- 测试 hook(仅测试):`XOPP_NOTEBOOK_SELFTEST=a3-edit` 通过真实文本选择 + heading action
+  修改文档;`XOPP_A3_EDITS`/`XOPP_A3_EDIT_INTERVAL_MS` 控制次数/间隔。
+- HUMAN:真实 UI 下切换 combo 后 spinner 灰化、键盘操作、不同 window manager 的
+  focus-out 语义、OneDrive 等目录的写入噪音。
 
----
-
----
-
----
-
----
-
-## 2026-12-05 — **P8 通过:Notion 扁平通透侧栏**
+---## 2026-12-05 — **P8 通过:Notion 扁平通透侧栏**
 
 - 提交:`P8`（本轮唯一 commit,hash 见最终汇报/git log）。
 - 设计语言最终收敛为 **Notion flat**:无卡片、无阴影、无 accent bar、无 folder icon、无彩色方块;

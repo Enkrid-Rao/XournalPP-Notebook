@@ -83,9 +83,14 @@ SettingsDialog::SettingsDialog(GladeSearchpath* gladeSearchPath, Settings* setti
     g_signal_connect_swapped(builder.get("cbSettingPresureSensitivity"), "toggled",
                              G_CALLBACK(+[](SettingsDialog* self) { self->updatePressureSensitivityOptions(); }), this);
 
-    g_signal_connect_swapped(
-            builder.get("cbAutosave"), "toggled",
-            G_CALLBACK(+[](SettingsDialog* self) { self->enableWithCheckbox("cbAutosave", "boxAutosave"); }), this);
+    g_signal_connect_swapped(builder.get("comboAutosaveMode"), "changed", G_CALLBACK(+[](SettingsDialog* self) {
+                                 GtkWidget* spin = self->builder.get("spAutosaveDelay");
+                                 GtkWidget* combo = self->builder.get("comboAutosaveMode");
+                                 gtk_widget_set_sensitive(
+                                         spin, gtk_combo_box_get_active(GTK_COMBO_BOX(combo)) ==
+                                                       static_cast<int>(AutosaveMode::AFTER_DELAY));
+                             }),
+                             this);
 
     g_signal_connect_swapped(builder.get("cbIgnoreFirstStylusEvents"), "toggled", G_CALLBACK(+[](SettingsDialog* self) {
                                  self->enableWithCheckbox("cbIgnoreFirstStylusEvents", "spNumIgnoredStylusEvents");
@@ -337,7 +342,11 @@ void SettingsDialog::load() {
     loadCheckbox("cbShowScrollbarLeft", settings->isScrollbarOnLeft());
     loadCheckbox("cbAutoloadMostRecent", settings->isAutoloadMostRecent());
     loadCheckbox("cbAutoloadXoj", settings->isAutoloadPdfXoj());
-    loadCheckbox("cbAutosave", settings->isAutosaveEnabled());
+    GtkWidget* comboAutosaveMode = builder.get("comboAutosaveMode");
+    gtk_combo_box_set_active(GTK_COMBO_BOX(comboAutosaveMode), static_cast<int>(settings->getAutosaveMode()));
+    GtkWidget* spAutosaveDelay = builder.get("spAutosaveDelay");
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(spAutosaveDelay), settings->getAutosaveDelay());
+    gtk_widget_set_sensitive(spAutosaveDelay, settings->getAutosaveMode() == AutosaveMode::AFTER_DELAY);
     loadCheckbox("cbAddVerticalSpace", settings->getAddVerticalSpace());
     loadCheckbox("cbAddHorizontalSpace", settings->getAddHorizontalSpace());
     loadCheckbox("cbUnlimitedScrolling", settings->getUnlimitedScrolling());
@@ -405,9 +414,6 @@ void SettingsDialog::load() {
 
     GtkWidget* txtDefaultPdfName = builder.get("txtDefaultPdfName");
     gtk_editable_set_text(GTK_EDITABLE(txtDefaultPdfName), char_cast(settings->getDefaultPdfExportName().c_str()));
-
-    GtkWidget* spAutosaveTimeout = builder.get("spAutosaveTimeout");
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(spAutosaveTimeout), settings->getAutosaveTimeout());
 
     GtkWidget* spNumIgnoredStylusEvents = builder.get("spNumIgnoredStylusEvents");
     if (!ignoreStylusEventsEnabled) {  // The spinButton's value should be >= 1
@@ -627,7 +633,12 @@ void SettingsDialog::load() {
     disableWithCheckbox("cbUnlimitedScrolling", "cbAddVerticalSpace");
     disableWithCheckbox("cbUnlimitedScrolling", "cbAddHorizontalSpace");
 
-    enableWithCheckbox("cbAutosave", "boxAutosave");
+    {
+        GtkWidget* spin = builder.get("spAutosaveDelay");
+        GtkWidget* combo = builder.get("comboAutosaveMode");
+        gtk_widget_set_sensitive(spin, gtk_combo_box_get_active(GTK_COMBO_BOX(combo)) ==
+                                                 static_cast<int>(AutosaveMode::AFTER_DELAY));
+    }
     enableWithCheckbox("cbIgnoreFirstStylusEvents", "spNumIgnoredStylusEvents");
     enableWithEnabledCheckbox("cbAddVerticalSpace", "spAddVerticalSpaceAbove");
     enableWithEnabledCheckbox("cbAddHorizontalSpace", "spAddHorizontalSpaceRight");
@@ -742,7 +753,10 @@ void SettingsDialog::save() {
     settings->setScrollbarOnLeft(getCheckbox("cbShowScrollbarLeft"));
     settings->setAutoloadMostRecent(getCheckbox("cbAutoloadMostRecent"));
     settings->setAutoloadPdfXoj(getCheckbox("cbAutoloadXoj"));
-    settings->setAutosaveEnabled(getCheckbox("cbAutosave"));
+    settings->setAutosaveMode(static_cast<AutosaveMode>(
+            std::max(0, gtk_combo_box_get_active(GTK_COMBO_BOX(builder.get("comboAutosaveMode"))))));
+    settings->setAutosaveDelay(
+            gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(builder.get("spAutosaveDelay"))));
     settings->setAddVerticalSpace(getCheckbox("cbAddVerticalSpace"));
     settings->setAddHorizontalSpace(getCheckbox("cbAddHorizontalSpace"));
     settings->setUnlimitedScrolling(getCheckbox("cbUnlimitedScrolling"));
@@ -919,10 +933,6 @@ void SettingsDialog::save() {
             xoj::util::utf8(gtk_editable_get_text(GTK_EDITABLE(builder.get("txtDefaultSaveName")))).str());
     settings->setDefaultPdfExportName(
             xoj::util::utf8(gtk_editable_get_text(GTK_EDITABLE(builder.get("txtDefaultPdfName")))).str());
-
-    GtkWidget* spAutosaveTimeout = builder.get("spAutosaveTimeout");
-    int autosaveTimeout = static_cast<int>(gtk_spin_button_get_value(GTK_SPIN_BUTTON(spAutosaveTimeout)));
-    settings->setAutosaveTimeout(autosaveTimeout);
 
     if (getCheckbox("cbIgnoreFirstStylusEvents")) {
         GtkWidget* spNumIgnoredStylusEvents = builder.get("spNumIgnoredStylusEvents");

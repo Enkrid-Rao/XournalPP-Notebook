@@ -613,6 +613,62 @@ gboolean SidebarNotebook::onExpansionSaveTick(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 
+void SidebarNotebook::performA3Edit() {
+    XournalView* xournal = this->control->getWindow() ? this->control->getWindow()->getXournal() : nullptr;
+    Document* doc = this->control->getDocument();
+    if (!xournal || !doc || this->a3EditsRemaining <= 0) {
+        return;
+    }
+    PageRef page;
+    const Text* target = nullptr;
+    const size_t pageNo = this->control->getCurrentPageNo();
+    doc->lock_shared();
+    if (pageNo < doc->getPageCount()) {
+        page = doc->getPage(pageNo);
+    }
+    if (page) {
+        for (const Layer* layer: page->getLayersView()) {
+            for (const auto& e: layer->getElementsView()) {
+                if (e->getType() == ELEMENT_TEXT) {
+                    target = static_cast<const Text*>(e);
+                    break;
+                }
+            }
+            if (target) {
+                break;
+            }
+        }
+    }
+    doc->unlock_shared();
+    XojPageView* view = xournal->getViewFor(pageNo);
+    if (!page || !target || !view) {
+        g_message("XOPP-A3-EDIT: skip (no text target on page %zu)", pageNo);
+        this->a3EditsRemaining = 0;
+        return;
+    }
+    auto selection = SelectionFactory::createFromElementOnActiveLayer(this->control, page, view, target);
+    if (!selection) {
+        g_message("XOPP-A3-EDIT: skip (selection creation failed)");
+        this->a3EditsRemaining = 0;
+        return;
+    }
+    xournal->setSelection(selection.release());
+    const char* action = (this->a3EditIndex % 2 == 0) ? "apply-heading-2" : "apply-heading-3";
+    g_action_group_activate_action(G_ACTION_GROUP(this->control->getGtkWindow()), action, nullptr);
+    xournal->clearSelection();
+    g_message("XOPP-A3-EDIT: edit=%d action=%s", this->a3EditIndex + 1, action);
+    ++this->a3EditIndex;
+    --this->a3EditsRemaining;
+}
+
+gboolean SidebarNotebook::a3EditTick(gpointer data) {
+    auto* self = static_cast<SidebarNotebook*>(data);
+    self->performA3Edit();
+    if (self->a3EditsRemaining > 0) {
+        g_timeout_add(self->a3EditIntervalMs, &SidebarNotebook::a3EditTick, self);
+    }
+    return G_SOURCE_REMOVE;
+}
 void SidebarNotebook::updateMetaVisibility(int width) {
     this->metaVisible = width >= 240;
     for (GtkWidget* meta: this->metaLabels) {
@@ -1903,6 +1959,23 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
         }
         return G_SOURCE_REMOVE;
     }
+    if (self->selfTestMode == "a3-edit") {
+        int count = 1;
+        if (const char* raw = g_getenv("XOPP_A3_EDITS"); raw && *raw) {
+            count = std::max(1, std::atoi(raw));
+        }
+        if (const char* raw = g_getenv("XOPP_A3_EDIT_INTERVAL_MS"); raw && *raw) {
+            self->a3EditIntervalMs = std::max(100, std::atoi(raw));
+        }
+        self->a3EditsRemaining = count;
+        self->a3EditIndex = 0;
+        g_message("XOPP-A3-EDIT: start edits=%d interval=%dms", count, self->a3EditIntervalMs);
+        self->performA3Edit();
+        if (self->a3EditsRemaining > 0) {
+            g_timeout_add(self->a3EditIntervalMs, &SidebarNotebook::a3EditTick, self);
+        }
+        return G_SOURCE_REMOVE;
+    }
     if (self->selfTestMode == "search-demo") {
         gtk_entry_set_text(GTK_ENTRY(self->searchEntry), "openme");
         return G_SOURCE_REMOVE;
@@ -1946,7 +2019,7 @@ gboolean SidebarNotebook::hoverCleanupTick(gpointer data) {
 gboolean SidebarNotebook::selfTestTick(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
     self->runSelfTestStep();
-    return self->selfTestStep > 25 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
+    return self->selfTestStep > 26 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
 }
 
 void SidebarNotebook::runSelfTestStep() {
@@ -2564,9 +2637,24 @@ void SidebarNotebook::runSelfTestStep() {
                            " folderIcons=" + (anyFolderIcon ? "found" : "none"));
             return;
         }
-        case 25: {
+        case 25: {  // A3: pure decision matrix for the four modes (no wall-clock flakiness)
+            const bool pass =
+                    !Settings::autosaveShouldWrite(AutosaveMode::OFF, true, 100, 100, false, 5) &&
+                    Settings::autosaveShouldWrite(AutosaveMode::ON_CHANGE, true, 3, 2, true, 5) &&
+                    !Settings::autosaveShouldWrite(AutosaveMode::ON_CHANGE, true, 3, 1, true, 5) &&
+                    !Settings::autosaveShouldWrite(AutosaveMode::ON_CHANGE, false, 100, 100, true, 5) &&
+                    Settings::autosaveShouldWrite(AutosaveMode::AFTER_DELAY, true, 5, 100, true, 5) &&
+                    !Settings::autosaveShouldWrite(AutosaveMode::AFTER_DELAY, true, 4, 100, true, 5) &&
+                    Settings::autosaveShouldWrite(AutosaveMode::ON_WINDOW_CHANGE, true, 0, 0, false, 5) &&
+                    !Settings::autosaveShouldWrite(AutosaveMode::ON_WINDOW_CHANGE, true, 0, 0, true, 5);
+            record(pass, "autosave-mode-matrix",
+                   "off=false on-change(>=2s)=true on-change(<2s)=false after-delay(>=5s)=true "
+                   "after-delay(<5s)=false window-change(focus-out)=true window-change(focused)=false");
+            return;
+        }
+        case 26: {
             g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", this->selfTestPass, this->selfTestFail);
-            this->selfTestStep = 26;
+            this->selfTestStep = 27;
             return;
         }
         default:

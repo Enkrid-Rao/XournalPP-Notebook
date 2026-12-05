@@ -171,14 +171,18 @@
 | 3 | 中文图层名/标题往返是否完好 | 存盘→重开 | 编码 |
 | 4 | LuaGObject 能否从插件加载(自定义 GTK 面板) | 插件菜单「诊断:GTK 面板」 | 仅影响插件路线,已放弃 |
 | 5 | 运行中执行 `xournalpp file.xopp` 是转交现有窗口还是新进程 | 实测 | 外部启动器体验 |
-## 自动保存(A1 实测,2026-12-05)
+## 自动保存(A1/A3 实测,2026-12-05)
 
 | 事实 | 证据 |
 |---|---|
-| 定时器单位是分钟:`g_timeout_add_seconds(guint(settings->getAutosaveTimeout()) * 60)` | `Control.cpp:345-346` |
+| 定时器单位不再是分钟:A3 用既有 changed-document poll;ON_CHANGE **2 s**、AFTER_DELAY **1 s**、其它 5 s | `Control.cpp::enableAutosave`;A3 日志 `schedule mode=on-change poll=2s` / `after-delay poll=1s` |
 | 未命名文档 sidecar 路径 `Util::getAutosaveFilepath()` = `getCacheSubfolder("autosaves")/<pid>.xopp` | `PathUtil.cpp:324-327`;A1 实测路径 `...INetCache/xournalpp/autosaves/<pid>.xopp` |
 | `deleteLastAutosaveFile()` 实际调用点只有 `Control` 析构(`Control.cpp:182`)和 `setLastAutosaveFile()` 替换旧文件时(`:231`);**当前源码没有“正常保存后”调用** | grep 全仓;09 旧文这句话已过期 |
 | `safeRenameFile` 先 `fs::remove(to)` 再 `rename`,失败则 copy+delete;只读目标会在 copy 阶段抛 Permission denied | `PathUtil.cpp:455-476`;A1 只读实测 |
 | 就地保存成功后 `documentSaved()` 清 modified flag;`documentAutosaved()` 仍在开头记录 autosave undo | `UndoRedoHandler.cpp:223-229`;A1 日志 |
-| A1 in-place 成功后不调用 `setLastAutosaveFile(docPath)`,硬关闭回归测试文件仍在 | 自测日志/文件检查;见 09 §9 |
+| A1 in-place 成功后不调用 `setLastAutosaveFile(docPath)`,硬关闭回归测试文件仍在 | 自测日志/文件检查;见 09 §6 |
 | A1 测试 hook `XOPP_AUTOSAVE_SELFTEST=run` 排一个 job | `AutosaveJob.cpp`;A1 日志 `queued one AutosaveJob` |
+| A3 新 key:`autosaveMode`(0..3)+ `autosaveDelay`(1..600 秒);旧 key 只用于一次迁移后被删除 | `settings.xml` A3 实测;迁移日志 `mode=after-delay delay=180s` |
+| A3 决策函数是纯函数:`Settings::autosaveShouldWrite(mode,modified,secondsSinceChange,secondsSinceWrite,windowFocused,delay)`;selftest 矩阵不依赖 wall clock | `Settings.cpp`;`autosave-mode-matrix` PASS |
+| ON_CHANGE 没有新增修改通知 hook,只是把既有 poll 降到 2 s;ON_WINDOW_CHANGE 只加一个主窗口 `focus-out-event` | `Control.cpp::enableAutosave/initWindow`;grep `focus-out-event` |
+| A3 每次 write/skip 打印 `XOPP-AUTOSAVE: mode=... action=... reason=...`;写盘仍是 A1 的 `AutosaveJob` | A3 日志四模式 |
