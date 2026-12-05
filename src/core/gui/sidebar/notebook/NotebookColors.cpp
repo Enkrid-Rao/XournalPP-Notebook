@@ -81,7 +81,7 @@ auto hexValue(char c) -> int {
  * key=value line: '%', '=', CR/LF/TAB, leading/trailing spaces, and a leading '#'/';'.
  * UTF-8 (Chinese) path components stay readable.
  */
-auto escapeKey(std::string_view key) -> std::string {
+auto escapeKeyImpl(std::string_view key) -> std::string {
     std::string out;
     out.reserve(key.size() + 8);
     for (size_t i = 0; i < key.size(); ++i) {
@@ -104,7 +104,7 @@ auto escapeKey(std::string_view key) -> std::string {
     return out;
 }
 
-auto unescapeKey(std::string_view key) -> std::string {
+auto unescapeKeyImpl(std::string_view key) -> std::string {
     std::string out;
     out.reserve(key.size());
     for (size_t i = 0; i < key.size(); ++i) {
@@ -235,7 +235,7 @@ void NotebookColors::loadOverrides() {
     }
 
     for (gsize i = 0; i < keyCount; ++i) {
-        const std::string key = unescapeKey(keys[i]);
+        const std::string key = unescapeKeyImpl(keys[i]);
         gchar* rawValue = g_key_file_get_string(keyFile, "colors", keys[i], nullptr);
         if (!rawValue) {
             continue;
@@ -255,7 +255,7 @@ void NotebookColors::loadOverrides() {
 auto NotebookColors::saveOverrides() const -> bool {
     GKeyFile* keyFile = g_key_file_new();
     for (const auto& [path, color]: this->overrides) {
-        g_key_file_set_string(keyFile, "colors", escapeKey(path).c_str(), colorToHex(color).c_str());
+        g_key_file_set_string(keyFile, "colors", escapeKeyImpl(path).c_str(), colorToHex(color).c_str());
     }
 
     gsize length = 0;
@@ -427,6 +427,8 @@ auto NotebookColors::normalizeRelativePath(const fs::path& root, const fs::path&
     return out;
 }
 
+auto NotebookColors::escapeKey(std::string_view key) -> std::string { return escapeKeyImpl(key); }
+auto NotebookColors::unescapeKey(std::string_view key) -> std::string { return unescapeKeyImpl(key); }
 auto NotebookColors::colorToHex(ColorU8 color) -> std::string {
     char buffer[8];
     std::snprintf(buffer, sizeof(buffer), "#%02X%02X%02X", static_cast<unsigned int>(color.red),

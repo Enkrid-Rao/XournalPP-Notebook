@@ -12,6 +12,7 @@
 #include <map>      // for map
 #include <optional> // for optional
 #include <string>   // for string
+#include <string_view>  // for string_view
 #include <vector>   // for vector
 
 #include "filesystem.h"  // for path
@@ -52,6 +53,10 @@ public:
 
     /// Relative path with '/' separators, ASCII-lowercased on Windows (08 §4.1/§5).
     static auto normalizeRelativePath(const fs::path& root, const fs::path& folder) -> std::string;
+
+    /// Shared GKeyFile key escaping (also used by NotebookUiState; 08 §4.1).
+    static auto escapeKey(std::string_view key) -> std::string;
+    static auto unescapeKey(std::string_view key) -> std::string;
 
     static auto colorToHex(ColorU8 color) -> std::string;
     static auto colorToCss(ColorU8 color) -> std::string;

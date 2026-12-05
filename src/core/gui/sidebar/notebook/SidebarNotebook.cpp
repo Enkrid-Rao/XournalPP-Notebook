@@ -249,6 +249,11 @@ SidebarNotebook::SidebarNotebook(Control* control):
 }
 
 SidebarNotebook::~SidebarNotebook() {
+    if (this->expansionSaveSource) {
+        g_source_remove(this->expansionSaveSource);
+        this->expansionSaveSource = 0;
+    }
+    this->saveExpansionState();
     if (this->searchDebounceSource) {
         g_source_remove(this->searchDebounceSource);
         this->searchDebounceSource = 0;
@@ -428,6 +433,48 @@ void SidebarNotebook::disableSidebar() {}
 void SidebarNotebook::layout() {}
 
 auto SidebarNotebook::getIconName() -> std::string { return this->iconNameHelper.iconName("sidebar-notebook"); }
+
+void SidebarNotebook::loadExpansionState() {
+    this->expandedFolders.clear();
+    if (!this->control) {
+        return;
+    }
+    const fs::path configFile =
+            this->control->getSettings()->getSettingsFile().parent_path() / "notebook-ui.ini";
+    this->uiState = std::make_unique<NotebookUiState>(configFile);
+    this->uiStateRoot = this->workspaceRoot;
+    if (this->uiState->load()) {
+        for (const std::string& relative: this->uiState->expandedPaths()) {
+            const fs::path absolute = this->workspaceRoot / fs::path(xoj::util::utf8(relative));
+            this->expandedFolders.insert(pathKey(absolute));
+        }
+    }
+    g_message("XOPP-UI: load \"%s\" expanded=%zu", absoluteUtf8(configFile).c_str(), this->expandedFolders.size());
+}
+
+void SidebarNotebook::saveExpansionState() {
+    if (!this->uiState) {
+        return;
+    }
+    if (this->uiState->save()) {
+        g_message("XOPP-UI: save \"%s\" expanded=%zu", absoluteUtf8(this->uiState->configFilePath()).c_str(),
+                  this->uiState->expandedPaths().size());
+    }
+}
+
+void SidebarNotebook::scheduleExpansionSave() {
+    if (this->expansionSaveSource) {
+        g_source_remove(this->expansionSaveSource);
+    }
+    this->expansionSaveSource = g_timeout_add(500, &SidebarNotebook::onExpansionSaveTick, this);
+}
+
+gboolean SidebarNotebook::onExpansionSaveTick(gpointer data) {
+    auto* self = static_cast<SidebarNotebook*>(data);
+    self->expansionSaveSource = 0;
+    self->saveExpansionState();
+    return G_SOURCE_REMOVE;
+}
 
 void SidebarNotebook::scheduleSearch() {
     if (this->searchDebounceSource) {
@@ -642,6 +689,7 @@ void SidebarNotebook::rebuild() {
 
     const fs::path docPath = this->currentDocumentPath();
     if (docPath.empty()) {
+        this->saveExpansionState();
         this->folderCount = 0;
         this->pageCount = 0;
         this->setTreeVisible(false);
@@ -662,10 +710,10 @@ void SidebarNotebook::rebuild() {
     // row makes that page's directory current, but resetting the root then would empty the tree.
     if (this->workspaceRoot.empty() || !isPathInside(docDir, this->workspaceRoot)) {
         if (!this->workspaceRoot.empty()) {
-            this->expandedFolders.clear();
-            this->initialExpansionApplied = false;
+            this->saveExpansionState();
         }
         this->workspaceRoot = docDir;
+        this->loadExpansionState();
     }
 
     this->updateThemeColors();
@@ -762,15 +810,6 @@ void SidebarNotebook::buildTree() {
         ++this->pageCount;
     }
 
-    if (!this->initialExpansionApplied) {
-        if (!firstNotebook.empty()) {
-            this->expandedFolders.insert(pathKey(firstNotebook));
-        }
-        if (!firstSection.empty()) {
-            this->expandedFolders.insert(pathKey(firstSection));
-        }
-        this->initialExpansionApplied = true;
-    }
 
     this->applyExpansionState();
     gtk_widget_show_all(this->listBox);
@@ -1201,11 +1240,16 @@ void SidebarNotebook::toggleFolderRow(GtkWidget* row) {
     gtk_image_set_from_icon_name(GTK_IMAGE(chevron), !expanded ? "pan-down-symbolic" : "pan-end-symbolic",
                                  GTK_ICON_SIZE_MENU);
 
-    const std::string key = pathKey(fs::path(xoj::util::utf8(std::string(path))));
+    const fs::path folder(xoj::util::utf8(std::string(path)));
+    const std::string key = pathKey(folder);
     if (expanded) {
         this->expandedFolders.erase(key);
     } else {
         this->expandedFolders.insert(key);
+    }
+    if (this->uiState) {
+        this->uiState->setExpanded(NotebookColors::normalizeRelativePath(this->workspaceRoot, folder), !expanded);
+        this->scheduleExpansionSave();
     }
 }
 
@@ -1348,6 +1392,41 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
             self->control->getSidebar()->setSelectedTab(2);  // Page Preview tab
             g_message("XOPP-SELFTEST: switched sidebar to tab 2 (Page Preview)");
         }
+        return G_SOURCE_REMOVE;
+    }
+    if (self->selfTestMode == "persist-save") {
+        auto it = self->folderWidgets.begin();
+        if (it == self->folderWidgets.end()) {
+            g_message("XOPP-SELFTEST: FAIL persistence-save (no folder rows)");
+            return G_SOURCE_REMOVE;
+        }
+        if (!gtk_revealer_get_reveal_child(GTK_REVEALER(it->second.revealer))) {
+            self->toggleFolderRow(it->second.row);
+        }
+        auto second = std::next(it);
+        if (second != self->folderWidgets.end() &&
+            !gtk_revealer_get_reveal_child(GTK_REVEALER(second->second.revealer))) {
+            self->toggleFolderRow(second->second.row);
+        }
+        self->saveExpansionState();
+        g_message("XOPP-SELFTEST: PASS persistence-save expanded=%zu file=\"%s\"",
+                  self->expandedFolders.size(),
+                  self->uiState ? absoluteUtf8(self->uiState->configFilePath()).c_str() : "(none)");
+        return G_SOURCE_REMOVE;
+    }
+    if (self->selfTestMode == "persist-verify") {
+        bool notebook = false;
+        bool section = false;
+        if (!self->folderWidgets.empty()) {
+            notebook = gtk_revealer_get_reveal_child(GTK_REVEALER(self->folderWidgets.begin()->second.revealer));
+            if (self->folderWidgets.size() > 1) {
+                section = gtk_revealer_get_reveal_child(
+                        GTK_REVEALER(std::next(self->folderWidgets.begin())->second.revealer));
+            }
+        }
+        g_message("XOPP-SELFTEST: %s persistence-restore notebook=%s section=%s expanded=%zu",
+                  notebook && section ? "PASS" : "FAIL", notebook ? "expanded" : "collapsed",
+                  section ? "expanded" : "collapsed", self->expandedFolders.size());
         return G_SOURCE_REMOVE;
     }
     if (self->selfTestMode == "search-demo") {

@@ -20,6 +20,7 @@
 #include "gui/IconNameHelper.h"                   // for IconNameHelper
 #include "gui/sidebar/AbstractSidebarPage.h"      // for AbstractSidebarPage
 #include "gui/sidebar/notebook/NotebookColors.h"  // for NotebookColors
+#include "gui/sidebar/notebook/NotebookUiState.h"  // for NotebookUiState
 #include "model/DocumentChangeType.h"             // for DocumentChangeType
 
 class Control;
@@ -73,6 +74,10 @@ private:
     void updateHeaderAndFooter();
     void refreshHeadings();
     void scheduleSearch();
+    void loadExpansionState();
+    void saveExpansionState();
+    void scheduleExpansionSave();
+    static gboolean onExpansionSaveTick(gpointer data);
     void applySearchFilter();
     void clearSearchFilter();
     void focusSearchEntry();
@@ -137,6 +142,7 @@ private:
 
     IconNameHelper iconNameHelper;
     std::unique_ptr<NotebookColors> colors;
+    std::unique_ptr<NotebookUiState> uiState;
     GtkCssProvider* themeProvider = nullptr;
     std::map<std::string, GtkCssProvider*> dotProviders;
 
@@ -162,7 +168,8 @@ private:
 
     int folderCount = 0;
     int pageCount = 0;
-    bool initialExpansionApplied = false;
+    fs::path uiStateRoot;
+    guint expansionSaveSource = 0;
     bool rebuilding = false;
     bool treeCollapsed = false;
 
