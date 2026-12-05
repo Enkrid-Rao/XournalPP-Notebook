@@ -4,6 +4,16 @@
 > 卡片、阴影、左侧强调条、文件夹图标、彩色方块全部废止；旧的 P2.7/P3.5 令牌从本文删除。
 > 唯一保留的非扁平元素是 **16 px 圆形标题 level badge**（层级标识所必需）。
 
+> **P9 追加（2026-12-05，独立 Notebook Dock + V2 外观）**
+> 侧栏从内置 Sidebar 抽成独立 dock;外观按 V2 定稿,以下 P8 条目在 **dock 范围内**被替换:
+> - 文件夹行:`16 px` Notebook/Notebook Section 图标放在 **24 px 柔和色块**上(浅色 15% / 深色 24%,
+>   色块 = 颜色区域;不再用 6/10 px 圆点);
+> - 选中:中性 pill + **3 px** notebook/section 左条 + **9%** 同色洗涤 + 实心页图标;
+> - 行高:folder **36** / page **40**(两行:title 13/600 + meta 11 muted)/ heading **32**;
+> - 大纲级别:圆形 1/2/3 badge → **Fluent H1/H2/H3 字形**(20 网格渲染 18);
+> - 其他不变:24 px 图标槽、24 px 缩进、1 px guide rail、无卡片/重阴影/纯色块。
+> 详细 token、图标清单与验收见 `10-notebook-dock-phase0.md`。P8 的其它四个 tab 不受影响。
+
 ---
 
 ## 1. 纸面标题（不是侧栏）

@@ -1,18 +1,21 @@
 /*
  * Xournal++
  *
- * OneNote-style notebook sidebar page (notebook > section > page > heading)
+ * OneNote-style notebook dock (notebook > section > page > heading).
+ * Previously a tab of Xournal++'s built-in Sidebar; now a standalone dock owned
+ * by Control and packed by MainWindow.
  *
  * @license GNU GPLv2 or later
  */
 
 #pragma once
 
-#include <map>     // for map
-#include <memory>  // for unique_ptr
-#include <set>     // for set
-#include <string>  // for string
-#include <vector>  // for vector
+#include <functional>  // for function
+#include <map>         // for map
+#include <memory>      // for unique_ptr
+#include <set>         // for set
+#include <string>      // for string
+#include <vector>      // for vector
 
 #include <gtk/gtk.h>  // for GtkWidget, GdkEventButton
 
@@ -26,10 +29,10 @@
 class Control;
 
 /**
- * Sidebar tab holding the notebook -> section -> page tree.
+ * Standalone notebook dock: header + search + tree + heading outline + footer.
  *
- * P2.7: one row factory (NotebookRow), a scoped card CSS system, header/footer.
- * P3: in-page heading outline below the tree.
+ * P9: extracted from the built-in Sidebar; V2 appearance (Fluent icons, colour
+ * tiles, 36/40 px two-line rows, guide rails, H1/H2/H3 outline glyphs).
  */
 class SidebarNotebook: public AbstractSidebarPage {
 public:
@@ -53,6 +56,13 @@ public:
     void pageSelected(size_t page) override;
     void pageChanged(size_t page) override;
 
+    // Dock state (persisted in notebook-ui.ini; MainWindow packs/unpacks the widget)
+    void setOnDockClose(std::function<void()> callback);
+    auto isDockVisible() const -> bool;
+    void setDockVisible(bool visible);
+    auto getDockWidth() const -> int;
+    void setDockWidth(int width);
+
 private:
     struct FolderRow {
         GtkWidget* row = nullptr;
@@ -67,6 +77,7 @@ private:
     void checkDocumentPathChanged();
     static gboolean onRootPollTick(gpointer data);
     void rebuildThemeCss(bool dark);
+    void rebuildColorCss();
     void rebuild();
     void buildTree();
     void clearTree();
@@ -102,6 +113,7 @@ private:
     void performA3Edit();
     static gboolean a3EditTick(gpointer data);
     void updateMetaVisibility(int width);
+    void updatePageMetaText();
     static void onRootSizeAllocate(GtkWidget* widget, GdkRectangle* allocation, SidebarNotebook* self);
     void applySearchFilter();
     void clearSearchFilter();
@@ -120,12 +132,11 @@ private:
     auto folderRelativeKey(const fs::path& folder) const -> std::string;
 
     FolderRow createFolderRow(const fs::path& dir, int level, ColorU8 color, const std::string& relativeKey);
-    GtkWidget* createPageRow(const fs::path& file, int indent);
-    GtkWidget* createColorDot(ColorU8 color, int diameter);
-    auto registerDotClass(ColorU8 color, int diameter) -> std::string;
-    void applyDotClass(GtkWidget* dot, ColorU8 color, int diameter);
-    void applyDotProvider(GtkWidget* dot, const std::string& cssClass);
-    void attachThemeProvider(GtkWidget* widget);
+    GtkWidget* createPageRow(const fs::path& file, int depth, ColorU8 color, const std::string& parentName);
+    /// Registers a rendered colour for the generated tile/wash/accent CSS and returns its key.
+    auto registerColor(ColorU8 color) -> std::string;
+    /// Attaches the theme + generated colour providers to a widget subtree (providers do not inherit).
+    void attachProviders(GtkWidget* widget);
     void toggleFolderRow(GtkWidget* row);
     void showFolderMenu(GtkWidget* row, GdkEventButton* event);
     void changeColorFor(const fs::path& folder, ColorU8 currentColor);
@@ -139,6 +150,7 @@ private:
     static gboolean onRowButtonPress(GtkWidget* row, GdkEventButton* event, SidebarNotebook* self);
     static void onRefreshClicked(GtkButton* button, SidebarNotebook* self);
     static void onHeaderCollapseClicked(GtkButton* button, SidebarNotebook* self);
+    static void onDockCloseClicked(GtkButton* button, SidebarNotebook* self);
     static void onChangeColorActivated(GtkMenuItem* item, SidebarNotebook* self);
     static void onResetColorActivated(GtkMenuItem* item, SidebarNotebook* self);
 
@@ -150,9 +162,10 @@ private:
 private:
     GtkWidget* root = nullptr;
     GtkWidget* header = nullptr;
-    GtkWidget* headerDot = nullptr;
+    GtkWidget* headerIcon = nullptr;
     GtkWidget* headerLabel = nullptr;
     GtkWidget* headerCollapseButton = nullptr;
+    GtkWidget* headerCloseButton = nullptr;
     GtkWidget* notebooksLabel = nullptr;
     GtkWidget* searchEntry = nullptr;
     GtkWidget* searchResultsLabel = nullptr;
@@ -170,29 +183,34 @@ private:
     std::unique_ptr<NotebookColors> colors;
     std::unique_ptr<NotebookUiState> uiState;
     GtkCssProvider* themeProvider = nullptr;
-    std::map<std::string, GtkCssProvider*> dotProviders;
+    /// Per-rebuild colour rules for tiles, selection wash/strip and accent glyphs.
+    GtkCssProvider* colorProvider = nullptr;
+    std::map<std::string, ColorU8> usedColors;
+
+    std::function<void()> onDockClose;
 
     /// Root of the scanned tree. Set from the first document path and kept while
     /// the user navigates inside it, otherwise a file opened from elsewhere resets it.
     fs::path workspaceRoot;
-    /// In-memory only (P5 may persist it).
     std::set<std::string> expandedFolders;
     /// path-key -> row; used to highlight the current document.
     std::map<std::string, GtkWidget*> pageRows;
+    /// Folder count labels (hidden on narrow docks, as in P8).
     std::vector<GtkWidget*> metaLabels;
+    /// Page second-line labels; full/short text lives in GObject data.
+    std::vector<GtkWidget*> pageMetaLabels;
     bool metaVisible = true;
     /// path-key -> row widgets; used to re-apply expansion state after a rebuild.
     std::map<std::string, FolderRow> folderWidgets;
     GtkWidget* selectedRow = nullptr;
     std::string selectedPathKey;
 
-    /// Theme data captured once per rebuild; used only for rendering dots.
+    /// Theme data captured once per rebuild; used only for rendering tiles/guides.
     ColorU8 sidebarBackground{0xF6, 0xF6, 0xF6};
     bool darkTheme = false;
     bool cssDarkBuilt = false;
-
-    /// Rendered-color CSS classes already installed (attached to our own style context).
-    std::set<std::string> dotCssClasses;
+    std::string rootColorKey;
+    std::string headerFgClass;
 
     int folderCount = 0;
     int pageCount = 0;
@@ -203,7 +221,7 @@ private:
     bool rebuilding = false;
     bool treeCollapsed = false;
 
-    /// Env-driven self-test (P3); never runs without XOPP_NOTEBOOK_SELFTEST.
+    /// Env-driven self-test; never runs without XOPP_NOTEBOOK_SELFTEST.
     std::string selfTestMode;
     int selfTestStep = 0;
     int selfTestWait = 0;

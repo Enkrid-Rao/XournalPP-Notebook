@@ -26,6 +26,7 @@
 #include "gui/menus/menubar/ToolbarSelectionSubmenu.h"  // for ToolbarSelectionSubmenu
 #include "gui/scroll/ScrollHandling.h"                  // for ScrollHandling
 #include "gui/sidebar/Sidebar.h"                        // for Sidebar
+#include "gui/sidebar/notebook/SidebarNotebook.h"        // for SidebarNotebook (P9 dock)
 #include "gui/toolbarMenubar/ToolMenuHandler.h"         // for ToolMenuHandler
 #include "gui/toolbarMenubar/model/ToolbarData.h"       // for ToolbarData
 #include "gui/toolbarMenubar/model/ToolbarModel.h"      // for ToolbarModel
@@ -71,6 +72,8 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
     boxContainerWidget.reset(get("mainContentContainer"), xoj::util::ref);
     mainContentWidget.reset(get("boxContents"), xoj::util::ref);
     sidebarWidget.reset(get("sidebar"), xoj::util::ref);
+    // main.glade packs the built-in sidebar first; the dock attaches later (Control::initWindow).
+    this->packedSideWidget = this->sidebarWidget.get();
 
     loadMainCSS(gladeSearchPath, "xournalpp.css");
 
@@ -85,6 +88,7 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
     initXournalWidget();
 
     setSidebarVisible(control->getSettings()->isSidebarVisible());
+    registerDockAction();
 
     // Window handler
     g_signal_connect(this->window, "delete-event", xoj::util::wrap_for_g_callback_v<deleteEventCallback>,
@@ -259,6 +263,10 @@ void MainWindow::updateColorscheme() {
         for (auto& p: iconLoadOrder) {
             gtk_icon_theme_prepend_search_path(gtk_icon_theme_get_default(), char_cast(p.u8string().c_str()));
         }
+        // P9 dock icons live outside the Color/Lucide theme dirs because they are the same
+        // in every icon theme (symbolic). Prepended last, so they take priority for their names.
+        const auto notebookIcons = (uiPath / "iconsNotebook");
+        gtk_icon_theme_prepend_search_path(gtk_icon_theme_get_default(), char_cast(notebookIcons.u8string().c_str()));
     }
 
     GtkStyleContext* context = gtk_widget_get_style_context(GTK_WIDGET(this->window));
@@ -435,65 +443,9 @@ void MainWindow::updateScrollbarSidebarPosition() {
                                                   !control->getSettings()->isScrollbarFadeoutDisabled());
     }
 
-    // Part 2: update sidebar position
-    GtkPaned* paned = GTK_PANED(this->panedContainerWidget.get());
-
-    // Allocation is reset when we switch up the contained elements. Fetch the
-    // width here in case we need it afterwards.
-    int contentWidth = gtk_widget_get_width(this->boxContainerWidget.get());
-
-    bool sidebarRight = control->getSettings()->isSidebarOnRight();
-    if (sidebarRight != (gtk_paned_get_child2(paned) == this->sidebarWidget.get())) {
-        // switch sidebar and main content
-        GtkWidget* sidebar = this->sidebarWidget.get();
-        GtkWidget* mainContent = this->sidebarVisible ? this->mainContentWidget.get() : nullptr;
-#if GTK_MAJOR_VERSION == 3
-        if (this->sidebarVisible) {
-            gtk_container_remove(GTK_CONTAINER(paned), sidebar);
-            gtk_container_remove(GTK_CONTAINER(paned), mainContent);
-
-            if (sidebarRight) {
-                gtk_paned_pack1(paned, mainContent, true, false);
-                gtk_paned_pack2(paned, sidebar, false, false);
-            } else {
-                gtk_paned_pack1(paned, sidebar, false, false);
-                gtk_paned_pack2(paned, mainContent, true, false);
-            }
-        } else {
-            // The sidebar is hidden. That means the paned widget only contains the
-            // sidebar while the main contents are shown alone in the box container.
-            gtk_container_remove(GTK_CONTAINER(paned), sidebar);
-
-            if (sidebarRight) {
-                gtk_paned_pack2(paned, sidebar, false, false);
-            } else {
-                gtk_paned_pack1(paned, sidebar, false, false);
-            }
-        }
-#else
-        gtk_paned_set_start_child(paned, nullptr);
-        gtk_paned_set_end_child(paned, nullptr);
-        if (sidebarRight) {
-            gtk_paned_set_start_child(paned, mainContent);
-            gtk_paned_set_resize_start_child(paned, true);
-            gtk_paned_set_shrink_start_child(paned, false);
-            gtk_paned_set_end_child(paned, sidebar);
-            gtk_paned_set_resize_end_child(paned, false);
-            gtk_paned_set_shrink_end_child(paned, false);
-        } else {
-            gtk_paned_set_end_child(paned, mainContent);
-            gtk_paned_set_resize_end_child(paned, true);
-            gtk_paned_set_shrink_end_child(paned, false);
-            gtk_paned_set_start_child(paned, sidebar);
-            gtk_paned_set_resize_start_child(paned, false);
-            gtk_paned_set_shrink_start_child(paned, false);
-        }
-#endif
-    }
-
-    if (this->sidebarVisible) {
-        updatePanedPosition(contentWidth);
-    }
+    // Part 2: side panel (dock or built-in sidebar) position. P9: one slot, dock wins;
+    // the built-in sidebar is recalled when the dock closes (D2).
+    applySidePanelLayout();
 }
 
 auto MainWindow::deleteEventCallback(GtkWidget* widget, GdkEvent* event, Control* control) -> bool {
@@ -502,61 +454,231 @@ auto MainWindow::deleteEventCallback(GtkWidget* widget, GdkEvent* event, Control
     return true;
 }
 
+void MainWindow::registerDockAction() {
+    GSimpleAction* action = g_simple_action_new_stateful("notebook-dock", nullptr, g_variant_new_boolean(false));
+    g_signal_connect_data(action, "activate",
+                          G_CALLBACK(+[](GSimpleAction*, GVariant*, gpointer data) {
+                              auto* self = static_cast<MainWindow*>(data);
+                              self->setNotebookDockVisible(!self->dockVisible);
+                          }),
+                          this, nullptr, GConnectFlags(0));
+    g_action_map_add_action(G_ACTION_MAP(this->window), G_ACTION(action));
+    g_object_unref(action);
+
+    if (GtkApplication* app = gtk_window_get_application(GTK_WINDOW(this->window))) {
+        const char* accels[] = {"<Ctrl>b", nullptr};
+        gtk_application_set_accels_for_action(app, "win.notebook-dock", accels);
+    }
+}
+
+void MainWindow::syncDockActionState() {
+    GAction* action = g_action_map_lookup_action(G_ACTION_MAP(this->window), "notebook-dock");
+    if (!action) {
+        return;
+    }
+    g_simple_action_set_state(G_SIMPLE_ACTION(action), g_variant_new_boolean(this->dockVisible));
+    g_simple_action_set_enabled(G_SIMPLE_ACTION(action), this->notebookDock != nullptr);
+}
+
+void MainWindow::attachNotebookDock(SidebarNotebook* dock) {
+    this->notebookDock = dock;
+    if (!dock) {
+        return;
+    }
+    this->notebookDockWidget.reset(dock->getWidget(), xoj::util::ref);
+    dock->setOnDockClose([this]() { this->setNotebookDockVisible(false); });
+
+    g_signal_connect(this->panedContainerWidget.get(), "notify::position",
+                     G_CALLBACK(&MainWindow::onPanedPositionChanged), this);
+
+    // The view-mode sidebar attribute must not evict the dock (D6).
+    const bool persistedVisible = dock->isDockVisible();
+    if (persistedVisible) {
+        this->setNotebookDockVisible(true);
+    } else {
+        this->dockVisible = false;
+        this->applySidePanelLayout();
+        this->refreshSidebarActionState();
+    }
+    this->syncDockActionState();
+    g_message("XOPP-DOCK: attached visible=%d width=%d", this->dockVisible ? 1 : 0, dock->getDockWidth());
+}
+
+void MainWindow::setNotebookDockVisible(bool visible) {
+    if (!this->notebookDock) {
+        return;
+    }
+    this->dockVisible = visible;
+    this->dockSuppressedByViewMode = false;
+    this->notebookDock->setDockVisible(visible);
+    if (visible) {
+        // The dock takes the single side slot; the built-in preference is left untouched.
+        this->sidebarVisible = false;
+    } else {
+        // Recall the built-in sidebar as soon as the dock leaves (D2).
+        this->sidebarVisible = this->control->getSettings()->isSidebarVisible();
+    }
+    this->applySidePanelLayout();
+    this->refreshSidebarActionState();
+    this->syncDockActionState();
+    g_message("XOPP-DOCK: visible=%d width=%d sidebarPref=%d", this->dockVisible ? 1 : 0,
+              this->notebookDock->getDockWidth(), this->sidebarVisible ? 1 : 0);
+}
+
+auto MainWindow::isNotebookDockVisible() const -> bool { return this->dockVisible; }
+
+void MainWindow::applySidePanelRequest(bool visible) {
+    if (this->dockVisible && this->notebookDock) {
+        // D6: view modes only show/hide the dock temporarily; notebook-ui.ini is untouched.
+        this->dockSuppressedByViewMode = !visible;
+        this->applySidePanelLayout();
+        this->refreshSidebarActionState();
+        return;
+    }
+    this->setSidebarVisible(visible);
+}
+
+auto MainWindow::activeSideWidget() const -> GtkWidget* {
+    if (this->dockVisible && !this->dockSuppressedByViewMode && this->notebookDockWidget) {
+        return this->notebookDockWidget.get();
+    }
+    if (!this->dockVisible && this->sidebarVisible) {
+        return this->sidebarWidget.get();
+    }
+    return nullptr;
+}
+
+auto MainWindow::activeSideWidth() const -> int {
+    if (this->activeSideWidget() == this->notebookDockWidget.get() && this->notebookDock) {
+        return this->notebookDock->getDockWidth();
+    }
+    return this->control->getSettings()->getSidebarWidth();
+}
+
+bool MainWindow::builtinSidebarEffective() const {
+    return this->activeSideWidget() == this->sidebarWidget.get();
+}
+
+void MainWindow::refreshSidebarActionState() {
+    if (ActionDatabase* db = this->control->getActionDatabase(); db) {
+        db->setActionState(Action::SHOW_SIDEBAR, this->builtinSidebarEffective());
+    }
+}
+
+void MainWindow::applySidePanelLayout() {
+    GtkWidget* box = this->boxContainerWidget.get();
+    GtkWidget* paned = this->panedContainerWidget.get();
+    GtkWidget* mainContent = this->mainContentWidget.get();
+    GtkWidget* side = this->activeSideWidget();
+
+    // Allocation is reset when we switch the contained elements; fetch it first (right-side maths).
+    const int contentWidth = gtk_widget_get_width(box);
+
+    if (!side) {
+        // Same GTK workaround as upstream: a hidden GtkPaned child leaves a dead touch region,
+        // so remove the paned entirely and show the main content alone.
+        if (this->packedSideWidget) {
+            if (gtk_widget_get_parent(mainContent) == paned) {
+                gtk_container_remove(GTK_CONTAINER(paned), mainContent);
+            }
+            if (gtk_widget_get_parent(paned) == box) {
+                gtk_box_remove(GTK_BOX(box), paned);
+            }
+            gtk_box_append(GTK_BOX(box), mainContent);
+            this->packedSideWidget = nullptr;
+        }
+        gtk_widget_set_visible(this->sidebarWidget.get(), false);
+        if (this->notebookDockWidget) {
+            gtk_widget_set_visible(this->notebookDockWidget.get(), false);
+        }
+        return;
+    }
+
+    if (gtk_widget_get_parent(paned) != box) {
+        if (gtk_widget_get_parent(mainContent) == box) {
+            gtk_box_remove(GTK_BOX(box), mainContent);
+        }
+        gtk_box_append(GTK_BOX(box), paned);
+    }
+
+    const bool sideRight = this->control->getSettings()->isSidebarOnRight();
+    GtkWidget* want1 = sideRight ? mainContent : side;
+    GtkWidget* want2 = sideRight ? side : mainContent;
+    if (gtk_paned_get_child1(GTK_PANED(paned)) != want1 || gtk_paned_get_child2(GTK_PANED(paned)) != want2) {
+        GtkWidget* child1 = gtk_paned_get_child1(GTK_PANED(paned));
+        if (child1) {
+            gtk_container_remove(GTK_CONTAINER(paned), child1);
+        }
+        GtkWidget* child2 = gtk_paned_get_child2(GTK_PANED(paned));
+        if (child2) {
+            gtk_container_remove(GTK_CONTAINER(paned), child2);
+        }
+        gtk_paned_pack1(GTK_PANED(paned), want1, want1 == mainContent, false);
+        gtk_paned_pack2(GTK_PANED(paned), want2, want2 == mainContent, false);
+    }
+    this->packedSideWidget = side;
+
+    gtk_widget_set_visible(side, true);
+    gtk_widget_set_visible(mainContent, true);
+    gtk_widget_set_visible(paned, true);
+    gtk_widget_set_visible(this->sidebarWidget.get(), side == this->sidebarWidget.get());
+    if (this->notebookDockWidget) {
+        gtk_widget_set_visible(this->notebookDockWidget.get(), side == this->notebookDockWidget.get());
+    }
+
+    this->updatePanedPosition(contentWidth);
+}
+
+void MainWindow::onPanedPositionChanged(GObject* panedObj, GParamSpec*, MainWindow* self) {
+    if (self->updatingPanedPosition || !self->notebookDock || !self->dockVisible ||
+        self->dockSuppressedByViewMode) {
+        return;
+    }
+    if (self->packedSideWidget != self->notebookDockWidget.get()) {
+        return;
+    }
+    auto* paned = GTK_PANED(panedObj);
+    const int alloc = gtk_widget_get_allocated_width(GTK_WIDGET(paned));
+    const int pos = gtk_paned_get_position(paned);
+    const int width = self->control->getSettings()->isSidebarOnRight() ? alloc - pos : pos;
+    if (width > 0) {
+        self->notebookDock->setDockWidth(width);
+    }
+}
+
+void MainWindow::saveSidePanelSize() {
+    if (this->packedSideWidget == this->notebookDockWidget.get() && this->notebookDock) {
+        auto* paned = GTK_PANED(this->panedContainerWidget.get());
+        if (paned) {
+            const int alloc = gtk_widget_get_allocated_width(GTK_WIDGET(paned));
+            const int pos = gtk_paned_get_position(paned);
+            const int width = this->control->getSettings()->isSidebarOnRight() ? alloc - pos : pos;
+            if (width > 0) {
+                this->notebookDock->setDockWidth(width);
+            }
+        }
+    } else if (this->packedSideWidget == this->sidebarWidget.get() && this->control->getSidebar()) {
+        this->control->getSidebar()->saveSize();
+    }
+}
+
 void MainWindow::setSidebarVisible(bool visible) {
     if (!visible && (this->control->getSidebar() != nullptr)) {
         this->control->getSidebar()->saveSize();
     }
 
-    if (visible != this->sidebarVisible) {
-        // Due to a GTK bug, we can't just hide the sidebar widget in the GtkPaned.
-        // If we do this, we create a dead region where the pane separator was previously.
-        // In this region, we can't use the touchscreen to start horizontal strokes.
-        // As such:
-        if (!visible) {
-            // hide sidebar
-#if GTK_MAJOR_VERSION == 3
-            gtk_container_remove(GTK_CONTAINER(panedContainerWidget.get()), mainContentWidget.get());
-#else
-            if (control->getSettings()->isSidebarOnRight()) {
-                gtk_paned_set_start_child(GTK_PANED(panedContainerWidget.get()), nullptr);
-            } else {
-                gtk_paned_set_end_child(GTK_PANED(panedContainerWidget.get()), nullptr);
-            }
-#endif
-            gtk_box_remove(GTK_BOX(boxContainerWidget.get()), panedContainerWidget.get());
-            gtk_box_append(GTK_BOX(boxContainerWidget.get()), mainContentWidget.get());
-            this->sidebarVisible = false;
-        } else {
-            // show sidebar
-
-            // Allocation is reset when we switch up the contained elements. Fetch the
-            // width here in case we need it afterwards.
-            int contentWidth = gtk_widget_get_width(boxContainerWidget.get());
-
-            gtk_box_remove(GTK_BOX(boxContainerWidget.get()), mainContentWidget.get());
-
-#if GTK_MAJOR_VERSION == 3
-            if (control->getSettings()->isSidebarOnRight()) {
-                gtk_paned_pack1(GTK_PANED(panedContainerWidget.get()), mainContentWidget.get(), true, false);
-            } else {
-                gtk_paned_pack2(GTK_PANED(panedContainerWidget.get()), mainContentWidget.get(), true, false);
-            }
-#else
-            if (control->getSettings()->isSidebarOnRight()) {
-                gtk_paned_set_start_child(GTK_PANED(panedContainerWidget.get()), mainContentWidget.get());
-            } else {
-                gtk_paned_set_end_child(GTK_PANED(panedContainerWidget.get()), mainContentWidget.get());
-            }
-#endif
-
-            gtk_box_append(GTK_BOX(boxContainerWidget.get()), panedContainerWidget.get());
-            this->sidebarVisible = true;
-
-            updatePanedPosition(contentWidth);
+    if (visible && this->dockVisible) {
+        // An explicit "Show Sidebar" gives the slot back to the built-in sidebar (D2).
+        this->dockVisible = false;
+        if (this->notebookDock) {
+            this->notebookDock->setDockVisible(false);
         }
     }
 
-    gtk_widget_set_visible(sidebarWidget.get(), visible);
+    this->sidebarVisible = visible;
+    this->applySidePanelLayout();
+    this->refreshSidebarActionState();
+    this->syncDockActionState();
 }
 
 /**
@@ -572,21 +694,18 @@ static void invertPanedPosition(GtkWidget* widget, GtkAllocation* allocation, gu
 }
 
 void MainWindow::updatePanedPosition(int contentWidth) {
+    const int width = this->activeSideWidth();
+    this->updatingPanedPosition = true;
     if (!this->control->getSettings()->isSidebarOnRight()) {
-        // Sidebar is on the left side.
-        gtk_paned_set_position(GTK_PANED(this->panedContainerWidget.get()),
-                               this->control->getSettings()->getSidebarWidth());
+        gtk_paned_set_position(GTK_PANED(this->panedContainerWidget.get()), width);
     } else {
-        // Sidebar is on the right side.
         if (contentWidth > 0) {
-            int dividerPos = contentWidth - this->control->getSettings()->getSidebarWidth();
+            int dividerPos = contentWidth - width;
             gtk_paned_set_position(GTK_PANED(this->panedContainerWidget.get()), dividerPos);
         } else {
-            // Allocation is unkown (window hasn't been shown yet). We have to wait for the signal.
-            // Set position as if the sidebar was on the left side, and let the signal handler
-            // simply invert the position when the allocation is known.
-            gtk_paned_set_position(GTK_PANED(this->panedContainerWidget.get()),
-                                   this->control->getSettings()->getSidebarWidth());
+            // Allocation is unknown (window hasn't been shown yet). Set the position as if the
+            // side panel were on the left, and invert it once the allocation is known.
+            gtk_paned_set_position(GTK_PANED(this->panedContainerWidget.get()), width);
             gulong* signal_id = new gulong{};
             *signal_id = g_signal_connect_data(
                     this->panedContainerWidget.get(), "size-allocate",
@@ -594,6 +713,7 @@ void MainWindow::updatePanedPosition(int contentWidth) {
                     [](gpointer d, GClosure*) { delete reinterpret_cast<gulong*>(d); }, GConnectFlags(0));
         }
     }
+    this->updatingPanedPosition = false;
 }
 
 void MainWindow::setToolbarVisible(bool visible) {

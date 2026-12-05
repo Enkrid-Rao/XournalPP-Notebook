@@ -5,7 +5,7 @@
 namespace NotebookRow {
 namespace {
 
-auto addCssClass(GtkWidget* widget, const std::string& cssClass) -> void {
+void addCssClass(GtkWidget* widget, const std::string& cssClass) {
     if (!cssClass.empty()) {
         gtk_widget_add_css_class(widget, cssClass.c_str());
     }
@@ -44,128 +44,198 @@ auto labelClass(Kind kind, int headingLevel) -> const char* {
     return "lw-label-page";
 }
 
+auto rowHeight(Kind kind) -> int {
+    switch (kind) {
+        case Kind::Page:
+            return 40;
+        case Kind::Heading:
+            return 32;
+        default:
+            return 36;
+    }
+}
+
 auto isFolder(Kind kind) -> bool { return kind == Kind::Notebook || kind == Kind::Section; }
+
+/// 24 px leading column: a colour tile (folders), a page glyph, or an H1/H2/H3 glyph.
+auto createIconSlot(const Spec& spec) -> GtkWidget* {
+    GtkWidget* slot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_size_request(slot, 24, 24);
+    gtk_widget_set_valign(slot, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(slot, GTK_ALIGN_START);
+    gtk_widget_set_hexpand(slot, false);
+    if (spec.tileClass.empty()) {
+        addCssClass(slot, "lw-slot");
+    } else {
+        addCssClass(slot, "lw-tile");
+        addCssClass(slot, spec.tileClass);
+    }
+
+    if (!spec.iconName.empty()) {
+        GtkWidget* image = gtk_image_new_from_icon_name(spec.iconName.c_str(), GTK_ICON_SIZE_MENU);
+        gtk_image_set_pixel_size(GTK_IMAGE(image), spec.iconSize);
+        gtk_widget_set_valign(image, GTK_ALIGN_CENTER);
+        gtk_widget_set_halign(image, GTK_ALIGN_CENTER);
+        // Centre the glyph in the 24 px column without relying on GtkBox alignment quirks.
+        const int pad = (24 - spec.iconSize) / 2;
+        gtk_widget_set_margin_start(image, pad);
+        gtk_widget_set_margin_end(image, pad);
+        addCssClass(image, "lw-row-icon");
+        g_object_set_data(G_OBJECT(slot), "lw-icon", image);
+        gtk_box_append(GTK_BOX(slot), image);
+    }
+    return slot;
+}
+
+auto createIndent(int depth) -> GtkWidget* {
+    GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_valign(box, GTK_ALIGN_FILL);
+    gtk_widget_set_hexpand(box, false);
+    for (int level = 0; level < depth; ++level) {
+        GtkWidget* before = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_size_request(before, 8, -1);
+        gtk_box_append(GTK_BOX(box), before);
+
+        GtkWidget* line = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_widget_set_size_request(line, 1, -1);
+        gtk_widget_set_valign(line, GTK_ALIGN_FILL);
+        gtk_widget_set_vexpand(line, true);
+        addCssClass(line, "lw-guide");
+        gtk_box_append(GTK_BOX(box), line);
+
+        GtkWidget* after = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_size_request(after, 15, -1);
+        gtk_box_append(GTK_BOX(box), after);
+    }
+    return box;
+}
+
+auto createChevron(bool folderChevron, bool expanded) -> GtkWidget* {
+    const char* icon = nullptr;
+    if (folderChevron) {
+        icon = expanded ? "xopp-nb-chevron-down-symbolic" : "xopp-nb-chevron-right-symbolic";
+    }
+    GtkWidget* image = gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
+    gtk_image_set_pixel_size(GTK_IMAGE(image), 16);
+    gtk_widget_set_valign(image, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(image, GTK_ALIGN_CENTER);
+    addCssClass(image, "lw-chevron");
+    return image;
+}
 
 }  // namespace
 
 auto create(const Spec& spec) -> Widgets {
     Widgets widgets;
     widgets.row = gtk_list_box_row_new();
-    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(widgets.row), spec.kind == Kind::Page || spec.kind == Kind::Heading);
-    gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(widgets.row), spec.kind == Kind::Page || spec.kind == Kind::Heading);
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(widgets.row),
+                                     spec.kind == Kind::Page || spec.kind == Kind::Heading);
+    gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(widgets.row),
+                                    spec.kind == Kind::Page || spec.kind == Kind::Heading);
 
     addCssClass(widgets.row, "lw-row");
     addCssClass(widgets.row, kindClass(spec.kind));
 
     GtkWidget* rowBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 
-    widgets.header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    widgets.header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_valign(widgets.header, GTK_ALIGN_CENTER);
     gtk_widget_set_halign(widgets.header, GTK_ALIGN_FILL);
+    gtk_widget_set_size_request(widgets.header, -1, rowHeight(spec.kind));
     addCssClass(widgets.header, "lw-row-header");
-    addCssClass(widgets.header, "lw-indent-" + std::to_string(spec.indent));
-    if (spec.kind == Kind::Heading && spec.headingLevel > 0) {
-        addCssClass(widgets.header, "lw-h" + std::to_string(spec.headingLevel));
+
+    if (spec.depth > 0) {
+        gtk_box_append(GTK_BOX(widgets.header), createIndent(spec.depth));
     }
 
-    if (spec.hasChevron) {
-        if (spec.kind == Kind::Heading) {
-            // GTK3 has no capture-phase event controller. Give the chevron its own 12 px
-            // GdkWindow (GtkEventBox) and consume press/release there, so the row never sees
-            // the click and cannot activate/jump. This also makes the click testable.
-            GtkWidget* eventBox = gtk_event_box_new();
-            gtk_event_box_set_visible_window(GTK_EVENT_BOX(eventBox), TRUE);
-            gtk_widget_set_can_focus(eventBox, false);
-            gtk_widget_set_size_request(eventBox, 12, 12);
-            gtk_widget_set_valign(eventBox, GTK_ALIGN_CENTER);
-            addCssClass(eventBox, "lw-heading-chevron");
-            widgets.chevron = gtk_image_new_from_icon_name(spec.expanded ? "pan-down-symbolic" : "pan-end-symbolic",
-                                                           GTK_ICON_SIZE_MENU);
-            gtk_image_set_pixel_size(GTK_IMAGE(widgets.chevron), 12);
-            gtk_widget_set_valign(widgets.chevron, GTK_ALIGN_CENTER);
-            addCssClass(widgets.chevron, "lw-chevron");
-            gtk_container_add(GTK_CONTAINER(eventBox), widgets.chevron);
-            g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
-            g_object_set_data(G_OBJECT(widgets.row), "lw-chevron-button", eventBox);
-            g_object_set_data(G_OBJECT(eventBox), "lw-heading-row", widgets.row);
-            widgets.chevronButton = eventBox;  // appended after the label (right side) below
-        } else {
-            widgets.chevron = gtk_image_new_from_icon_name(spec.expanded ? "pan-down-symbolic" : "pan-end-symbolic",
-                                                           GTK_ICON_SIZE_MENU);
-            gtk_image_set_pixel_size(GTK_IMAGE(widgets.chevron), 12);
-            gtk_widget_set_valign(widgets.chevron, GTK_ALIGN_CENTER);
-            addCssClass(widgets.chevron, "lw-chevron");
-            g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
-            gtk_box_append(GTK_BOX(widgets.header), widgets.chevron);
-        }
+    if (isFolder(spec.kind)) {
+        GtkWidget* chevronSlot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_size_request(chevronSlot, 16, 16);
+        gtk_widget_set_valign(chevronSlot, GTK_ALIGN_CENTER);
+        widgets.chevron = createChevron(true, spec.expanded);
+        gtk_box_append(GTK_BOX(chevronSlot), widgets.chevron);
+        g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
+        gtk_box_append(GTK_BOX(widgets.header), chevronSlot);
+
+        GtkWidget* gap = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_size_request(gap, 8, -1);
+        gtk_box_append(GTK_BOX(widgets.header), gap);
     }
 
-    if (!spec.dotClass.empty() && spec.dotDiameter > 0) {
-        widgets.dot = gtk_image_new();
-        gtk_widget_set_size_request(widgets.dot, spec.dotDiameter, spec.dotDiameter);
-        gtk_widget_set_valign(widgets.dot, GTK_ALIGN_CENTER);
-        gtk_widget_set_halign(widgets.dot, GTK_ALIGN_CENTER);
-        addCssClass(widgets.dot, "lw-dot");
-        addCssClass(widgets.dot, spec.dotClass);
-        g_object_set_data(G_OBJECT(widgets.row), "lw-dot", widgets.dot);
-        gtk_box_append(GTK_BOX(widgets.header), widgets.dot);
-    }
+    widgets.tile = createIconSlot(spec);
+    g_object_set_data(G_OBJECT(widgets.row), "lw-tile", widgets.tile);
+    gtk_box_append(GTK_BOX(widgets.header), widgets.tile);
+    widgets.icon = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(widgets.tile), "lw-icon"));
 
-    if (!spec.leadingIcon.empty()) {
-        widgets.icon = gtk_image_new_from_icon_name(spec.leadingIcon.c_str(), GTK_ICON_SIZE_MENU);
-        gtk_image_set_pixel_size(GTK_IMAGE(widgets.icon), 16);
-        gtk_widget_set_valign(widgets.icon, GTK_ALIGN_CENTER);
-        addCssClass(widgets.icon, "lw-row-icon");
-        g_object_set_data(G_OBJECT(widgets.row), "lw-icon", widgets.icon);
-        gtk_box_append(GTK_BOX(widgets.header), widgets.icon);
-    }
+    GtkWidget* gap = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_size_request(gap, 8, -1);
+    gtk_box_append(GTK_BOX(widgets.header), gap);
 
-    if (!spec.pageGlyph.empty()) {
-        widgets.glyph = gtk_image_new_from_icon_name(spec.pageGlyph.c_str(), GTK_ICON_SIZE_MENU);
-        gtk_image_set_pixel_size(GTK_IMAGE(widgets.glyph), 18);
-        gtk_widget_set_valign(widgets.glyph, GTK_ALIGN_CENTER);
-        addCssClass(widgets.glyph, "lw-page-glyph");
-        g_object_set_data(G_OBJECT(widgets.row), "lw-glyph", widgets.glyph);
-        gtk_box_append(GTK_BOX(widgets.header), widgets.glyph);
-    }
+    GtkWidget* textBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_set_valign(textBox, GTK_ALIGN_CENTER);
+    gtk_widget_set_hexpand(textBox, true);
 
-    if (spec.kind == Kind::Heading && spec.headingLevel > 0) {
-        // 12 px level badge + 2 px margin + the normal 6 px box gap = exactly the 20 px
-        // offset of the page glyph (14 px) + 6 px gap, so heading text lands on the page
-        // text column at every level.
-        GtkWidget* badge = gtk_label_new(std::to_string(spec.headingLevel).c_str());
-        gtk_widget_set_valign(badge, GTK_ALIGN_CENTER);
-        gtk_widget_set_halign(badge, GTK_ALIGN_CENTER);
-        addCssClass(badge, "lw-heading-badge");
-        gtk_box_append(GTK_BOX(widgets.header), badge);
-    }
-    g_object_set_data(G_OBJECT(widgets.row), "lw-header", widgets.header);
-    g_object_set_data(G_OBJECT(widgets.row), "lw-label", widgets.label = gtk_label_new(spec.label.c_str()));
+    widgets.label = gtk_label_new(spec.label.c_str());
     gtk_label_set_xalign(GTK_LABEL(widgets.label), 0.0F);
     gtk_label_set_ellipsize(GTK_LABEL(widgets.label), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(widgets.label, true);
     gtk_widget_set_valign(widgets.label, GTK_ALIGN_CENTER);
     addCssClass(widgets.label, "lw-label");
     addCssClass(widgets.label, labelClass(spec.kind, spec.headingLevel));
+    gtk_box_append(GTK_BOX(textBox), widgets.label);
+
+    if (!spec.secondLine.empty()) {
+        widgets.meta = gtk_label_new(spec.secondLine.c_str());
+        gtk_label_set_xalign(GTK_LABEL(widgets.meta), 0.0F);
+        gtk_label_set_ellipsize(GTK_LABEL(widgets.meta), PANGO_ELLIPSIZE_END);
+        gtk_widget_set_hexpand(widgets.meta, true);
+        gtk_widget_set_valign(widgets.meta, GTK_ALIGN_CENTER);
+        addCssClass(widgets.meta, "lw-meta");
+        g_object_set_data(G_OBJECT(widgets.row), "lw-meta", widgets.meta);
+        gtk_box_append(GTK_BOX(textBox), widgets.meta);
+    }
+    gtk_box_append(GTK_BOX(widgets.header), textBox);
+
+    if (!spec.trailingText.empty()) {
+        widgets.trailing = gtk_label_new(spec.trailingText.c_str());
+        gtk_label_set_xalign(GTK_LABEL(widgets.trailing), 1.0F);
+        gtk_widget_set_valign(widgets.trailing, GTK_ALIGN_CENTER);
+        gtk_widget_set_margin_start(widgets.trailing, 8);
+        addCssClass(widgets.trailing, "lw-count");
+        gtk_box_append(GTK_BOX(widgets.header), widgets.trailing);
+    }
+
+    if (spec.kind == Kind::Heading && spec.hasChevron) {
+        // GTK3 has no capture-phase event controller. Give the chevron its own 16 px
+        // GdkWindow (GtkEventBox) and consume press/release there, so the row never sees
+        // the click and cannot activate/jump. This also makes the click testable.
+        GtkWidget* eventBox = gtk_event_box_new();
+        gtk_event_box_set_visible_window(GTK_EVENT_BOX(eventBox), TRUE);
+        gtk_widget_set_can_focus(eventBox, false);
+        gtk_widget_set_size_request(eventBox, 16, 16);
+        gtk_widget_set_valign(eventBox, GTK_ALIGN_CENTER);
+        gtk_widget_set_margin_start(eventBox, 8);
+        addCssClass(eventBox, "lw-heading-chevron");
+        widgets.chevron = createChevron(true, spec.expanded);
+        gtk_container_add(GTK_CONTAINER(eventBox), widgets.chevron);
+        g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
+        g_object_set_data(G_OBJECT(widgets.row), "lw-chevron-button", eventBox);
+        g_object_set_data(G_OBJECT(eventBox), "lw-heading-row", widgets.row);
+        widgets.chevronButton = eventBox;
+        gtk_box_append(GTK_BOX(widgets.header), eventBox);
+    }
+
+    g_object_set_data(G_OBJECT(widgets.row), "lw-header", widgets.header);
+    g_object_set_data(G_OBJECT(widgets.row), "lw-label", widgets.label);
+    if (widgets.icon) {
+        g_object_set_data(G_OBJECT(widgets.row), "lw-icon", widgets.icon);
+        if (spec.kind == Kind::Page) {
+            g_object_set_data(G_OBJECT(widgets.row), "lw-glyph", widgets.icon);
+        }
+    }
     if (!spec.tooltip.empty()) {
         gtk_widget_set_tooltip_text(widgets.label, spec.tooltip.c_str());
         gtk_widget_set_tooltip_text(widgets.row, spec.tooltip.c_str());
-    }
-    gtk_box_append(GTK_BOX(widgets.header), widgets.label);
-
-    if (!spec.meta.empty()) {
-        widgets.meta = gtk_label_new(spec.meta.c_str());
-        gtk_label_set_xalign(GTK_LABEL(widgets.meta), 1.0F);
-        gtk_widget_set_valign(widgets.meta, GTK_ALIGN_CENTER);
-        gtk_widget_set_hexpand(widgets.meta, false);
-        addCssClass(widgets.meta, "lw-meta");
-        gtk_box_append(GTK_BOX(widgets.header), widgets.meta);
-    }
-
-    if (widgets.chevronButton) {
-        // Heading collapse affordance sits at the right edge, keeping the 16px badge at the
-        // token indent (12/38/56) instead of shifting it by an 18px leading chevron slot.
-        gtk_box_append(GTK_BOX(widgets.header), widgets.chevronButton);
     }
 
     gtk_box_append(GTK_BOX(rowBox), widgets.header);

@@ -4,6 +4,38 @@
 
 ---
 
+## 2026-12-05 — **P9 通过:独立 Notebook Dock + V2 外观**
+
+- 提交:P9(本轮唯一 commit,hash 见 git log)。
+- 结构:
+  - notebook 从内置 Sidebar 的标签抽成独立 dock(`Sidebar` 只剩 4 个 tab);`Control` 持有
+    `SidebarNotebook`,`MainWindow` 把它的根 widget 塞进同一个 `GtkPaned`。
+  - 单侧槽位优先级 **dock > 内置侧栏 > 无**:`Ctrl+B` 只改 dock 可见性并写 `notebook-ui.ini`;
+    关闭 dock 时按 `settings.xml showSidebar` 召回内置侧栏(菜单状态反映可见面板)。
+  - F12 从 `win.show-sidebar` 移除(菜单项、动作、左右布局保留);新状态动作 `win.notebook-dock`
+    绑定 `<Primary>b`,View 菜单显示 Ctrl+B,无需 accel 属性。
+  - `notebook-ui.ini` 新增 `[dock] visible/width`:默认 true / 300,接受 200–640;
+    `Control::saveSettings()` 通过 `MainWindow::saveSidePanelSize()` 持久化当前侧板宽度。
+  - F11/F5 走 `MainWindow::applySidePanelRequest()`:dock 是侧板时视图模式只临时显示/隐藏,
+    不覆盖 `[dock]` 持久化状态(退出视图模式后恢复)。
+- 外观(V2):
+  - 13 个 Fluent(MIT)图标装入 `ui/iconsNotebook`,在 `updateColorscheme()` 追加主题搜索路径;
+  - folder 36 / page 40(两行 title 13/600 + meta 11 muted)/ heading 32;
+    24 px 槽、24 px 缩进、1 px guide rail;
+  - 24 px 柔和色块(浅 15% / 深 24%)、3 px 左条 + 9% selected wash、Fluent H1/H2/H3 字形;
+  - 深色/浅色、200 px 窄宽(当前页保留 `3 页`,其余页隐藏 parent 行)。
+- 测试:
+  - `XOPP_NOTEBOOK_SELFTEST=all` **26/26 PASS**(重写 row-pitch/dpi-metrics/icon-present/folder-tile)。
+  - `XOPP_NOTEBOOK_SELFTEST=dock` **5/5 PASS**(action、`<Primary>b`、F12 无绑定、toggle、width)。
+  - 手工:F12 无作用;Ctrl+B 与内置侧栏互斥且可召回;编辑器内 Ctrl+B 只加粗不切 dock;
+    F11 保留 dock;F5 临时隐藏并在退出后恢复;隐藏启动召回内置侧栏;暗色主题;200 px;关闭窗口 exit 0。
+  - 无 A1/A3 代码改动,`autosave-mode-matrix` 在 all 中仍 PASS;插件正常加载。
+- 上游 diff:`git diff --stat` **16 files, +1059 / −502**;0 个新 C++ 文件;新增 13 个 SVG + 文档。
+- 证据:`build/evidence/P9-*.png|log`、`fork/docs/phase0/p9-*.png`、`fork/docs/10-notebook-dock-phase0.md`。
+- HUMAN:真实 150%/200% DPI、拖拽手感、长名称截断观感、深色主题真实配色。
+
+---
+
 ## 2026-12-05 — **A3 通过:VS Code 风格自动保存模式**
 
 - 提交:`A3`（本轮唯一 commit,hash 见最终汇报/git log）。

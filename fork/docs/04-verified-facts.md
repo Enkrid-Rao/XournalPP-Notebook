@@ -13,7 +13,8 @@
 | `AbstractSidebarPage` 纯虚函数:`enableSidebar/disableSidebar/layout/getName/getIconName/hasData/getWidget` | `AbstractSidebarPage.h` |
 | 另有带默认实现的 `setTmpDisabled(bool)`、`selectPageNr(page, pdfPage)` | 同上 |
 | 侧栏监听 `DocumentChangeType` 刷新 | `Sidebar::documentChanged` |
-| 侧栏显隐动作 `win.show-sidebar`,加速键 **F12** | `ui/mainmenubar.xml:210-212`;`Control::setShowSidebar` `Control.cpp:640-651` |
+| 侧栏显隐动作 `win.show-sidebar`,加速键 **F12**(P9 起 **F12 已移除**,见 `10-notebook-dock-phase0.md`) | `ui/mainmenubar.xml`;`Control::setShowSidebar` |
+| P9:notebook dock 不再是标签,`Control` 持有 `SidebarNotebook` 并把根 widget 交给 `MainWindow` 塞进同一个 `GtkPaned`;`win.notebook-dock` = **Ctrl+B** | `Control::initWindow`、`MainWindow::attachNotebookDock` |
 | `updateVisibleTabs()` 选中**第一个** `hasData()` 为真的标签 → `addTab` 顺序决定默认页 | `Sidebar.cpp:119-133` |
 | 本机 `%LOCALAPPDATA%\xournalpp\settings.xml` 存 `showSidebar=false`、`sidebarWidth=50`(GUI 验证前需打开/加宽侧栏) | 实测 2026-12-05 |
 

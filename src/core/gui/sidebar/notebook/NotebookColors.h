@@ -62,6 +62,10 @@ public:
     static auto colorToCss(ColorU8 color) -> std::string;
     static auto contrastRatio(ColorU8 a, ColorU8 b) -> double;
 
+    /// Alpha-composites fg over bg in sRGB (render-only). GTK3 CSS has no color-mix(),
+    /// so tile/wash shades are precomputed by the sidebar.
+    static auto blend(ColorU8 fg, ColorU8 bg, double alpha) -> ColorU8;
+
     /// Render-time-only contrast adjustment. The stored/derived color is untouched (07 §5.5).
     static auto adjustForTheme(ColorU8 color, ColorU8 background, bool darkTheme) -> ColorU8;
 

@@ -41,6 +41,7 @@ class FloatingToolbox;
 class GladeSearchpath;
 
 class Menubar;
+class SidebarNotebook;
 
 typedef std::array<xoj::util::WidgetSPtr, TOOLBAR_DEFINITIONS_LEN> ToolbarWidgetArray;
 
@@ -86,6 +87,17 @@ public:
     void setMenubarVisible(bool visible);
     void setSidebarVisible(bool visible);
     void setToolbarVisible(bool visible);
+
+    /// Attaches the standalone notebook dock owned by Control (P9). Registers the
+    /// `win.notebook-dock` action and Ctrl+B, then applies the persisted state.
+    void attachNotebookDock(SidebarNotebook* dock);
+    void registerDockAction();
+    void setNotebookDockVisible(bool visible);
+    auto isNotebookDockVisible() const -> bool;
+    /// View-mode requests (F11/F5) must not evict the dock (D6).
+    void applySidePanelRequest(bool visible);
+    /// Persists the visible side panel's width (called from Control::saveSettings()).
+    void saveSidePanelSize();
 
     Control* getControl() const;
 
@@ -142,6 +154,15 @@ private:
      */
     void updatePanedPosition(int contentWidth);
 
+    /// Single side-panel slot: dock > built-in sidebar > none (D2).
+    void applySidePanelLayout();
+    auto activeSideWidget() const -> GtkWidget*;
+    auto activeSideWidth() const -> int;
+    bool builtinSidebarEffective() const;
+    void refreshSidebarActionState();
+    void syncDockActionState();
+    static void onPanedPositionChanged(GObject* paned, GParamSpec* spec, MainWindow* self);
+
     /**
      * Window close Button is pressed
      */
@@ -188,6 +209,18 @@ private:
     ToolbarWidgetArray toolbarWidgets;
 
     bool sidebarVisible = true;
+
+    // P9 standalone notebook dock
+    SidebarNotebook* notebookDock = nullptr;
+    xoj::util::WidgetSPtr notebookDockWidget;
+    /// Dock visibility as persisted in notebook-ui.ini (independent of sidebarVisible).
+    bool dockVisible = false;
+    /// F11/F5 temporarily hide the dock without touching its persisted state (D6).
+    bool dockSuppressedByViewMode = false;
+    /// Widget currently packed in the side slot (nullptr = no side panel).
+    GtkWidget* packedSideWidget = nullptr;
+    /// True while the paned separator position is set programmatically.
+    bool updatingPanedPosition = false;
 
     xoj::util::WidgetSPtr boxContainerWidget;
     xoj::util::WidgetSPtr panedContainerWidget;

@@ -451,6 +451,10 @@ auto NotebookColors::contrastRatio(ColorU8 a, ColorU8 b) -> double {
     return (lighter + 0.05) / (darker + 0.05);
 }
 
+auto NotebookColors::blend(ColorU8 fg, ColorU8 bg, double alpha) -> ColorU8 {
+    return mix(bg, fg, std::clamp(alpha, 0.0, 1.0));
+}
+
 auto NotebookColors::adjustForTheme(ColorU8 color, ColorU8 background, bool darkTheme) -> ColorU8 {
     // Render-only: dark themes always get the ~15% lightening from 07 §5.5, then both themes
     // are corrected in steps until the 3:1 contrast floor is met. The stored/derived value

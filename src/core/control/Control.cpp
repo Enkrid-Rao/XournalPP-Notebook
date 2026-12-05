@@ -63,6 +63,7 @@
 #include "gui/inputdevices/SetsquareInputHandler.h"              // for Sets...
 #include "gui/menus/menubar/Menubar.h"                           // for Menubar
 #include "gui/sidebar/Sidebar.h"                                 // for Sidebar
+#include "gui/sidebar/notebook/SidebarNotebook.h"                   // for SidebarNotebook (dock)
 #include "gui/toolbarMenubar/ToolMenuHandler.h"                  // for Tool...
 #include "gui/toolbarMenubar/model/ToolbarData.h"                // for Tool...
 #include "gui/toolbarMenubar/model/ToolbarModel.h"               // for Tool...
@@ -349,7 +350,11 @@ void Control::saveSettings() {
     }
     this->settings->setMainWndMaximized(this->win->isMaximized());
 
-    this->sidebar->saveSize();
+    if (this->win) {
+        this->win->saveSidePanelSize();
+    } else {
+        this->sidebar->saveSize();
+    }
 }
 
 void Control::initWindow(MainWindow* win) {
@@ -359,6 +364,8 @@ void Control::initWindow(MainWindow* win) {
 
     selectTool(toolHandler->getToolType());
     this->sidebar = new Sidebar(win, this);
+    this->notebookDock = std::make_unique<SidebarNotebook>(this);
+    win->attachNotebookDock(this->notebookDock.get());
 
     XojMsgBox::setDefaultWindow(getGtkWindow());
 
@@ -2291,7 +2298,7 @@ auto Control::loadViewMode(ViewModeId mode) -> bool {
     }
     this->win->setMenubarVisible(settings->isMenubarVisible());
     this->win->setToolbarVisible(settings->isToolbarVisible());
-    this->win->setSidebarVisible(settings->isSidebarVisible());
+    this->win->applySidePanelRequest(settings->isSidebarVisible());
     setFullscreen(settings->isFullscreen());
     return false;
 }
@@ -2643,6 +2650,8 @@ auto Control::getScrollHandler() const -> ScrollHandler* { return this->scrollHa
 auto Control::getMetadataManager() const -> MetadataManager* { return this->metadata; }
 
 auto Control::getSidebar() const -> Sidebar* { return this->sidebar; }
+
+auto Control::getNotebookSidebar() const -> SidebarNotebook* { return this->notebookDock.get(); }
 
 auto Control::getSearchBar() const -> SearchBar* { return this->searchBar; }
 

@@ -209,7 +209,10 @@
     <item>
      <attribute name="label" translatable="yes">Show Sidebar</attribute>
      <attribute name="action">win.show-sidebar</attribute>
-     <attribute name="accel">F12</attribute>
+    </item>
+    <item>
+     <attribute name="label" translatable="yes">Notebook Dock</attribute>
+     <attribute name="action">win.notebook-dock</attribute>
     </item>
    </section>
    <section>

@@ -43,6 +43,7 @@ class GeometryToolController;
 class AudioController;
 class FullscreenHandler;
 class Sidebar;
+class SidebarNotebook;
 class GladeSearchpath;
 class MetadataManager;
 class XournalppCursor;
@@ -313,6 +314,8 @@ public:
     size_t getCurrentPageNo() const;
     XournalppCursor* getCursor() const;
     Sidebar* getSidebar() const;
+    /// P9 standalone notebook dock (same widget as the old notebook tab, now owned here).
+    SidebarNotebook* getNotebookSidebar() const;
     SearchBar* getSearchBar() const;
     AudioController* getAudioController() const;
     PageTypeHandler* getPageTypes() const;
@@ -490,6 +493,7 @@ private:
     Document* doc = nullptr;
 
     Sidebar* sidebar = nullptr;
+    std::unique_ptr<SidebarNotebook> notebookDock;
     SearchBar* searchBar = nullptr;
 
     ToolHandler* toolHandler;

@@ -4709,3 +4709,27 @@ msgstr "秒"
 #: ../ui/settings.glade
 msgid "<i>Autosave writes the document in place and keeps a one-generation backup as &lt;name&gt;.xopp.bak. Untitled documents are saved in ~/.cache/xournalpp/autosaves.</i>"
 msgstr "<i>自动保存会原地写入文档，并在旁边保留一代备份 &lt;name&gt;.xopp.bak。未命名文档保存在 ~/.cache/xournalpp/autosaves。</i>"
+
+#: ../src/core/gui/sidebar/notebook/SidebarNotebook.cpp
+msgid "folder"
+msgstr "文件夹"
+
+#: ../src/core/gui/sidebar/notebook/SidebarNotebook.cpp
+msgid "folders"
+msgstr "文件夹"
+
+#: ../src/core/gui/sidebar/notebook/SidebarNotebook.cpp
+msgid "page"
+msgstr "页"
+
+#: ../src/core/gui/sidebar/notebook/SidebarNotebook.cpp
+msgid "pages"
+msgstr "页"
+
+#: ../src/core/gui/MainWindow.cpp
+msgid "Notebook Dock"
+msgstr "笔记本停靠栏"
+
+#: ../src/core/gui/sidebar/notebook/SidebarNotebook.cpp
+msgid "Hide notebook dock (Ctrl+B)"
+msgstr "隐藏笔记本停靠栏 (Ctrl+B)"
