@@ -129,6 +129,10 @@ SidebarNotebook::SidebarNotebook(Control* control):
 }
 ```
 
+> **P1 已实现(2026-12-05)**:实际代码在 `src/core/gui/sidebar/notebook/SidebarNotebook.{h,cpp}`(45 + 39 行),
+> 与本骨架等价;额外给占位 label 加了 `dim-label` CSS class 与 margin,方法定义移到 `.cpp`。
+> `hasData()` 恒为 `true` 且位于 `initTabs()` 最前,所以启动时默认选中 Notebook 页(见 04)。
+
 `Sidebar.cpp`:
 ```cpp
 #include "gui/sidebar/notebook/SidebarNotebook.h"
@@ -144,17 +148,23 @@ addTab(std::make_unique<SidebarNotebook>(this->control));   // 放在 initTabs �
 
 ## 4. P2:文件树
 
-- 控件:`GtkTreeStore` + `GtkTreeView`,列:`[图标|名称]`
+> **控件选型已收敛(2026-12-05,依据 `07-ui-design.md` §4 与 01 D7)**:用 `GtkListBox` + `GtkRevealer`,
+> **不用 `GtkTreeView` / `GtkTreeStore` / `GtkCellRendererPixbuf`**。07 §4 明确:圆角行、CSS transition、
+> 行内复杂布局都是 ListBox 才做得到;我们的规模是「几百行」,手工展开/收起足够,不需要虚拟化。
+
+- 控件:三级 `GtkListBox`(文件夹行切换子 `GtkRevealer`),每行是 `GtkBox`:`[缩进][图标][文字][弹性]`
+- 展开/收起:`GtkRevealer` + `GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN`(180 ms,折叠 140 ms,见 07 §2)
 - 扫描:`std::filesystem::recursive_directory_iterator`,层深 ≤ 3,过滤 `*.xopp`,跳过以 `.` 开头的
-- 双击(`row-activated`)打开文件 ——**确切入口已确认**:
+- 双击(`GtkListBox` 的 `row-activated`;GTK3 该属性默认「双击/回车」触发)打开文件 ——**确切入口已确认**:
 
 ```cpp
 // Control 的签名(来自 applib_openFile 的实现)
 control->openFile(fs::path(path), [](bool ok) { /* 回调 */ }, scrollToPage - 1, /*forceOpen=*/false);
 ```
 
-- 当前文档高亮:比较 `control->getDocument()->getFilepath()` 与节点路径
-- 刷新按钮:重建 store(先 `gtk_tree_store_clear`)
+- 当前文档高亮:比较 `control->getDocument()->getFilepath()` 与行路径,给选中行加 CSS class(07 §1.4)
+- 刷新按钮:重建 ListBox(清空所有行后重扫)
+- 行缩进/字重/色点尺寸按 07 §1.3、§3、§5.5
 
 ---
 
@@ -202,33 +212,45 @@ control->getWindow()->getLayout()->scrollAbs(x, t->getY());
 
 ## 5.5 P2.5:自动配色(笔记本 / 分区)
 
+> **实现口径已收敛到 `08-storage-decision.md` + 01 D6 修订(2026-12-05)**:
+> 从「同层取未用色 + JSON 存全表」改为**路径稳定哈希派生 + GKeyFile 只存手动覆盖**。
+> 本节旧写法(JSON、`GtkCellRendererPixbuf`、序号/首次分配)全部作废。
+
 ### 语义(对齐 OneNote)
 
 | 层级 | 颜色归属 | 显示 |
 |---|---|---|
 | 笔记本 | 文件夹自己的颜色 | 行首色点 + 名称,略加粗 |
-| 分区 | 文件夹自己的颜色,与同层其他分区不重复 | 行首色点 |
+| 分区 | 文件夹自己的颜色 | 行首色点 |
 | 页面 | 不单独存色,**继承所属分区** | 图标着色弱化,不抢视觉 |
 
-### 自动分配规则
+### 自动分配规则(08 §4.2)
 
-1. 首次扫到某文件夹(笔记本或分区)时,从调色板取**同层未使用**的第一个颜色,写入配色存储。
-2. **禁止**用「序号 % N」或「遍历顺序取模」:插入一个新分区会让后面所有分区整体变色。
-3. 颜色一旦分配就固定;重命名/移动后的行为必须显式定义:路径键方案下会丢色(回落为重新自动分配),可接受但要写清;要保色就得引入稳定 ID 或标记文件,记为后续增强。
-4. 右键菜单提供「更改颜色」「重新自动配色(本层)」。
-5. 深色主题下色点要可见:色点用 `GtkCellRendererPixbuf` + 自绘/圆角 CSS,不要直接拿饱和笔色填满整行。
+1. `slot = fnv1a64(normalizedRelativePath) % palette.size()`;默认色由路径**稳定哈希派生**,不落盘。
+2. 同层撞色:用哈希的**下一段**做位移,直到与同层其它节点不同;位移结果同样不落盘。
+3. 必须用**指定的 FNV-1a 64**,不能用 `std::hash`(不同标准库/版本不保证一致,升级编译器会整体变色)。
+   FNV-1a 自己写十几行即可,零依赖。
+4. **禁止**「序号 % N」:插入新分区会让后面整体变色;哈希对插入免疫。
+5. 重命名/移动文件夹 = 新路径 = 新颜色(已知代价,见 08 §6);要保色需后续引入稳定 ID。
+6. 右键菜单「更改颜色」「重新自动配色(本层)」:前者写一条手动覆盖,后者删除该覆盖。
+7. 色点用 **`GtkImage` + CSS `border-radius: 50%`**(07 §5.5),不用 `GtkCellRendererPixbuf`;
+   深色主题下亮度提 15% **仅用于渲染**,不改存储值;对比度 ≥ 3:1。
 
 ### 调色板
 
 - 优先复用 `palettes/*.gpl`(`xournal.gpl` / `xournalpp.gpl`),保证与笔色一致;
 - 若饱和度过高不适合做色标,在 `fork/` 下自带 `notebook-palette.gpl`(柔和色),并在 README 说明理由;
 - 解析走现有 `.gpl` 读取逻辑,不要自造格式。
+- ⚠️ `ColorPalette`(`toolbarMenubar/model/`)有 `parseErrorDialog()`,解析失败可能弹窗(06 §1)。
+  **决定:复用它但绕过该弹窗**——失败只记日志并回退到内置柔和色,不让配色解析错误阻塞界面。
 
-### 存储(决策 D6,详见 01-requirements)
+### 存储(决策 D6 修订 + 08 §4)
 
 - **不改 `.xopp`**(沿用 D2);
-- 配置目录下一个 JSON:`notebook-colors.json`,与 `Settings::getSettingsFile()` 同目录(取其 `parent_path()`);
-- 键 = 相对根目录的路径,统一 `/` 分隔、Windows 下大小写归一;值 = `{ "color": "#RRGGBB" }`;
+- `<Settings::getSettingsFile().parent_path()>/notebook-colors.ini`(GKeyFile,与设置文件同目录);
+- 单组 `[colors]`:键 = 相对根目录的路径(`/` 分隔、Windows 大小写归一),值 = `#RRGGBB`;
+- **只存手动改过的项**;默认色由哈希派生,不落盘。写入前 `g_key_file_escape_string`,读取时反转义;
+- 「恢复自动」= 删除该键;读不到文件/解析失败 → 全部按派生色,只记日志(不弹窗);
 - 写盘失败不能影响侧栏显示:内存里先有颜色,落盘失败只记日志。
 
 ---
@@ -277,8 +299,8 @@ file(GLOB_RECURSE xournalpp_sources *.cpp *.h)
 | 4 | 页内标题 | 当前文档的 26/20/15pt 文字出现在树里,缩进正确 |
 | 5 | 跳转 | 点击标题后视口停在那个 y 附近(误差 < 半页) |
 | 6 | 实时性 | 改字号或移动文字后再点一下,树内容跟着变 |
-| 7 | 自动配色 | 新建分区后自动得到同层未用色,重启后不变 |
-| 8 | 配色持久化 | `notebook-colors.json` 写入配置目录,删掉后能重新自动分配 |
+| 7 | 自动配色 | 新建/删除其它分区不会改变已有分区的派生色;重启后不变 |
+| 8 | 配色持久化 | 手动改色写入配置目录下 `notebook-colors.ini`;删掉该文件后全部回落到哈希派生色 |
 
 ---
 
@@ -290,5 +312,6 @@ file(GLOB_RECURSE xournalpp_sources *.cpp *.h)
 | 字号判定误伤正文 | 目录里混入正文 | 三档精确匹配 + 长度/单行过滤;后续可加"前缀标记"作可选加固 |
 | 打开新文件时未保存确认 | 数据丢失 | `Control::openFile` 传 `forceOpen=false`,沿用原生确认流程 |
 | 新增 `.cpp` 后没重跑 configure | 新标签不出现/链接报错,误判为代码 bug | 固定流程 configure → build;文档已标注(GLOB 非 CONFIGURE_DEPENDS) |
-| 配色键用路径,重命名后丢色 | 用户觉得"颜色乱跳" | 文档写明行为;后续可换稳定 ID(NDJSON 映射) |
+| 配色键用路径,重命名后丢色 | 用户觉得"颜色乱跳" | 文档写明行为(08 §6);后续可换稳定 ID |
+| GKeyFile 键名含 `=`、以空格结尾等极端路径 | 手动覆盖写坏/读不回 | 写入前 `g_key_file_escape_string`,读取时反转义;路径本身不含换行 |
 | 上游更新冲突 | 维护成本 | 改动集中在 1 个新目录 + 1 行 `initTabs`,无 CMake 改动,rebase 成本低 |

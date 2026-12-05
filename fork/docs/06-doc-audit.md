@@ -48,6 +48,9 @@
 
 `GtkCellRendererPixbuf` 是 TreeView 的 API。这三处必须收敛成一条。**建议:ListBox + `GtkImage`(16px)+ CSS 圆形**,理由见 `07-ui-design.md §4`。
 
+> **R2 已定论(2026-12-05)**:按建议收敛。`02` §4 改为 `GtkListBox` + `GtkRevealer`(01 D7),
+> §5.5 色点改为 `GtkImage` + CSS;文档中 `GtkCellRendererPixbuf` 只剩「不要用」的说明。
+
 ### R3(必须改)README 快速开始仍缺 `install`
 你这次 commit 没补。缺了它,用户照做会得到「No Toolbars will be available」。
 已补 `fork/scripts/install.sh` 并写进 README。

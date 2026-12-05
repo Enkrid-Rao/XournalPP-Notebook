@@ -4,6 +4,39 @@
 
 ---
 
+## 2026-12-05 — **P1 通过**
+
+### 做了什么
+新增空标签 `SidebarNotebook`(临时复用 `sidebar-page-preview` 图标),`Sidebar::initTabs()` 最前加 1 行注册。
+放在最前是刻意的:`updateVisibleTabs()` 选中第一个 `hasData()` 为真的标签,因此启动时默认打开 Notebook 页
+—— 这正是目标形态,不是副作用。
+
+### 结果
+| 项 | 证据 |
+|---|---|
+| 新增文件 | `src/core/gui/sidebar/notebook/SidebarNotebook.{h,cpp}`(45 + 39 行) |
+| 上游改动 | `src/core/gui/sidebar/Sidebar.cpp` **+2 行**(include + addTab) |
+| 配置 | `configure.sh` RC=0(GLOB 收录新 `.cpp`);`build.sh` **10/10** RC=0,21 s |
+| 安装 | `install.sh` RC=0,`install/bin/xournalpp.exe` 126,891,572 B |
+| 运行 | 侧栏第 1 个标签显示 `Notebook sidebar placeholder`;截图 `build/evidence/P1-notebook-tab.png` |
+| 无资源告警 | 启动日志无 `Missing` 资源文件告警;唯一告警是已知 mingw locale 问题 |
+
+### 验证方式说明
+本机 `%LOCALAPPDATA%\xournalpp\settings.xml` 是 `showSidebar=false`、`sidebarWidth=50`,
+截图时**临时**改成 `true` / `300`,并把 P0 留下的空 `emergencysave.xopp` 挪开(否则先弹恢复对话框);
+验证后按字节还原(`Get-FileHash` 一致),`xournalpp` 进程已退出。
+
+### 文档更新
+- `02` §4 收敛到 `GtkListBox` + `GtkRevealer`;§5.5 改为 08 的哈希派生 + GKeyFile(去掉 JSON / `GtkCellRendererPixbuf`);§8 验收 7/8、§9 风险同步。
+- `01` 新增 D7(控件选型)。
+- `04` 新增 P1 运行时事实、侧栏显隐 F12、`updateVisibleTabs` 默认选中顺序。
+- `05` 本条 + 待办更新。
+
+### 下一个卡点
+**P1.5**:临时调试输出测 `scrollAbs` 坐标原点与页面偏移(04 待验证 #1),结论写回 04 后删除调试代码。
+
+---
+
 ## 2026-12-05 — 文档订正(P0 之后、P1 之前)
 
 ### 做了什么
@@ -71,10 +104,10 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 ## 待办(按依赖顺序)
 
 - [x] P0:原版编译通过、安装布局可启动
-- [ ] P1:`SidebarNotebook` 空标签出现在侧栏
+- [x] P1:`SidebarNotebook` 空标签出现在侧栏(截图 `build/evidence/P1-notebook-tab.png`)
 - [ ] P1.5:调试按钮 — 实测 `scrollAbs` 坐标语义
 - [ ] P2:文件树(笔记本/分区/页面)+ 双击打开 + 当前文件高亮
-- [ ] P2.5:自动配色(笔记本/分区色点、JSON 持久化、手动改色)
+- [ ] P2.5:自动配色(笔记本/分区色点、哈希派生 + INI 仅存手动覆盖、手动改色)
 - [ ] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新
 - [ ] P4:H1/H2/H3 一键设字号的动作(工具栏/菜单)
 - [ ] P5:精修(图标、缩进、CSS、搜索框、展开状态记忆)

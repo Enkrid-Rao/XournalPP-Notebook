@@ -13,6 +13,9 @@
 | `AbstractSidebarPage` 纯虚函数:`enableSidebar/disableSidebar/layout/getName/getIconName/hasData/getWidget` | `AbstractSidebarPage.h` |
 | 另有带默认实现的 `setTmpDisabled(bool)`、`selectPageNr(page, pdfPage)` | 同上 |
 | 侧栏监听 `DocumentChangeType` 刷新 | `Sidebar::documentChanged` |
+| 侧栏显隐动作 `win.show-sidebar`,加速键 **F12** | `ui/mainmenubar.xml:210-212`;`Control::setShowSidebar` `Control.cpp:640-651` |
+| `updateVisibleTabs()` 选中**第一个** `hasData()` 为真的标签 → `addTab` 顺序决定默认页 | `Sidebar.cpp:119-133` |
+| 本机 `%LOCALAPPDATA%\xournalpp\settings.xml` 存 `showSidebar=false`、`sidebarWidth=50`(GUI 验证前需打开/加宽侧栏) | 实测 2026-12-05 |
 
 ## 页面/图层/背景名
 
@@ -67,7 +70,16 @@
 
 | 事实 | 出处 |
 |---|---|
-| `Settings::getSettingsFile()` 返回设置文件路径,其 `parent_path()` 即配置目录(配色 JSON 放这里) | `control/settings/Settings.h:615` |
+| `Settings::getSettingsFile()` 返回设置文件路径,其 `parent_path()` 即配置目录(配色 `notebook-colors.ini` 放这里) | `control/settings/Settings.h:615` |
+
+## P1 运行时(2026-12-05)
+
+| 事实 | 证据 |
+|---|---|
+| 空 `SidebarNotebook` 标签出现在侧栏,且因 `hasData()==true` 且排第一而**默认选中** | 截图 `build/evidence/P1-notebook-tab.png`(5 个标签,第 1 个面板显示 `Notebook sidebar placeholder`) |
+| 启动日志无 `Missing` 资源文件告警;唯一告警是已知 mingw locale 问题 | `build/evidence/P1-run.log` |
+| 新增 `.cpp` 重跑 configure 后被 glob 收录,无需改 CMake | 构建日志 `[2/10] .../notebook/SidebarNotebook.cpp.obj` |
+| `sidebar-page-preview` 图标在四套主题下均可复用为临时标签图标 | P1 截图;图标文件见 04「图标」节 |
 
 ## 插件系统(旧的插件路线留档)
 
