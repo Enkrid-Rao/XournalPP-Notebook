@@ -46,6 +46,7 @@ struct Widgets {
     GtkWidget* glyph = nullptr;
     GtkWidget* icon = nullptr;
     GtkWidget* label = nullptr;
+    GtkWidget* children = nullptr;    // .lw-row-children: sibling of .lw-row-header
     GtkWidget* revealer = nullptr;
     GtkWidget* childList = nullptr;
 };

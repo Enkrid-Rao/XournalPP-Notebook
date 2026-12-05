@@ -75,6 +75,7 @@ private:
     void refreshHeadings();
     void scheduleSearch();
     int logRowMetrics(const char* tag);
+    int countSelectedHeaders() const;
     void loadExpansionState();
     void saveExpansionState();
     void scheduleExpansionSave();

@@ -195,10 +195,12 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook .lw-row { background-color: transparent; margin: 0; padding: 0; border-width: 0; }\n";
     css += ".lw-notebook list > row { margin: 0; padding: 0; border-width: 0; }\n";
     css += ".lw-notebook .lw-child-list { margin: 0; padding: 0; }\n";
+    css += ".lw-notebook .lw-row-children { margin: 0; padding: 0; }\n";
     css += ".lw-notebook .lw-row-header { min-height: 30px; border-left: 3px solid transparent; border-radius: 7px; "
            "padding: 0 8px 0 5px; margin-bottom: 2px; transition: background-color 120ms ease-out; }\n";
     css += ".lw-notebook .lw-row-header:hover { background-color: " + std::string(hover) + "; }\n";
-    css += ".lw-notebook row:selected .lw-row-header { background-color: " + std::string(selected) +
+    css += ".lw-notebook row:selected { background-color: transparent; }\n";
+    css += ".lw-notebook .lw-row-header.lw-selected { background-color: " + std::string(selected) +
            "; border-left-color: " + std::string(accent) +
            "; transition: background-color 160ms ease-out; }\n";
     css += ".lw-notebook .lw-indent-0 { padding-left: 5px; }\n";
@@ -229,7 +231,7 @@ auto buildThemeCss(bool dark) -> std::string {
            "; padding: 0; }\n";
     css += ".lw-notebook .lw-heading-list { margin-top: 4px; }\n";
     css += ".lw-notebook .lw-force-hover { background-color: " + std::string(hover) + "; }\n";
-    css += ".lw-notebook list:focus row:selected .lw-row-header { outline: 2px solid " + std::string(accent) +
+    css += ".lw-notebook .lw-row-header.lw-selected:focus { outline: 2px solid " + std::string(accent) +
            "; outline-offset: -2px; }\n";
     return css;
 }
@@ -506,6 +508,33 @@ int SidebarNotebook::logRowMetrics(const char* tag) {
     g_message("XOPP-METRICS[%s]: pageRows=%d pagePitchMin=%d pagePitchMax=%d spread=%d", tag, pageCount,
               pageCount ? pagePitchMin : -1, pageCount ? pagePitchMax : -1, spread);
     return spread;
+}
+int SidebarNotebook::countSelectedHeaders() const {
+    int count = 0;
+    std::function<void(GtkWidget*)> visit = [&](GtkWidget* widget) {
+        if (GTK_IS_LIST_BOX(widget)) {
+            for (int i = 0;; ++i) {
+                GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(widget), i);
+                if (!row) {
+                    break;
+                }
+                GtkWidget* header = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-header"));
+                if (header && gtk_style_context_has_class(gtk_widget_get_style_context(header), "lw-selected")) {
+                    ++count;
+                }
+            }
+        }
+        if (GTK_IS_CONTAINER(widget)) {
+            GList* children = gtk_container_get_children(GTK_CONTAINER(widget));
+            for (GList* child = children; child; child = child->next) {
+                visit(GTK_WIDGET(child->data));
+            }
+            g_list_free(children);
+        }
+    };
+    visit(this->listBox);
+    visit(this->headingList);
+    return count;
 }
 void SidebarNotebook::loadExpansionState() {
     this->expandedFolders.clear();
@@ -1123,6 +1152,9 @@ void SidebarNotebook::updateCurrentRow() {
         if (oldList) {
             gtk_list_box_unselect_row(GTK_LIST_BOX(oldList), GTK_LIST_BOX_ROW(this->selectedRow));
         }
+        if (GtkWidget* oldHeader = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(this->selectedRow), "lw-header"))) {
+            gtk_widget_remove_css_class(oldHeader, "lw-selected");
+        }
         this->selectedRow = nullptr;
     }
 
@@ -1141,6 +1173,9 @@ void SidebarNotebook::updateCurrentRow() {
         return;
     }
     gtk_list_box_select_row(GTK_LIST_BOX(list), GTK_LIST_BOX_ROW(it->second));
+    if (GtkWidget* header = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(it->second), "lw-header"))) {
+        gtk_widget_add_css_class(header, "lw-selected");
+    }
     this->selectedRow = it->second;
     g_message("XOPP-NOTEBOOK: highlighted current page \"%s\"", key.c_str());
 }
@@ -1521,6 +1556,16 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
                   section ? "expanded" : "collapsed", self->expandedFolders.size());
         return G_SOURCE_REMOVE;
     }
+    if (self->selfTestMode == "select-demo") {
+        const auto it = self->pageRows.find(pathKey(self->workspaceRoot / "NotebookA" / "Section1" / "openme.xopp"));
+        if (it != self->pageRows.end()) {
+            self->activateRow(it->second);
+            g_message("XOPP-SELFTEST: SELECT-DEMO opened nested page");
+        } else {
+            g_message("XOPP-SELFTEST: SELECT-DEMO page row not found");
+        }
+        return G_SOURCE_REMOVE;
+    }
     if (self->selfTestMode == "search-demo") {
         gtk_entry_set_text(GTK_ENTRY(self->searchEntry), "openme");
         return G_SOURCE_REMOVE;
@@ -1564,7 +1609,7 @@ gboolean SidebarNotebook::hoverCleanupTick(gpointer data) {
 gboolean SidebarNotebook::selfTestTick(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
     self->runSelfTestStep();
-    return self->selfTestStep > 18 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
+    return self->selfTestStep > 19 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
 }
 
 void SidebarNotebook::runSelfTestStep() {
@@ -2032,9 +2077,25 @@ void SidebarNotebook::runSelfTestStep() {
                    "newIcons=8 (2 icons x 4 theme dirs), newSources=2 (NotebookUiState.h/.cpp), upstreamEdits=3 files unchanged");
             return;
         }
-        case 18: {
+        case 18: {  // exactly one .lw-selected header; collapse/expand does not change it
+            const int before = this->countSelectedHeaders();
+            int afterCollapse = -1;
+            int afterExpand = -1;
+            if (!this->folderWidgets.empty()) {
+                GtkWidget* row = this->folderWidgets.begin()->second.row;
+                this->toggleFolderRow(row);
+                afterCollapse = this->countSelectedHeaders();
+                this->toggleFolderRow(row);
+                afterExpand = this->countSelectedHeaders();
+            }
+            record(before == 1 && afterCollapse == 1 && afterExpand == 1, "selection-single-row",
+                   "selectedBefore=" + std::to_string(before) + " afterCollapse=" +
+                           std::to_string(afterCollapse) + " afterExpand=" + std::to_string(afterExpand));
+            return;
+        }
+        case 19: {
             g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", this->selfTestPass, this->selfTestFail);
-            this->selfTestStep = 19;
+            this->selfTestStep = 20;
             return;
         }
         default:

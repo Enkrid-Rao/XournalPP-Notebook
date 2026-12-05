@@ -143,6 +143,12 @@ auto create(const Spec& spec) -> Widgets {
 
     gtk_box_append(GTK_BOX(rowBox), widgets.header);
 
+    // Children are a sibling of the header card, never inside it: selection/hover paint
+    // only .lw-row-header, so an expanded folder cannot tint its descendants.
+    widgets.children = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    addCssClass(widgets.children, "lw-row-children");
+    gtk_box_append(GTK_BOX(rowBox), widgets.children);
+
     if (isFolder(spec.kind)) {
         widgets.revealer = gtk_revealer_new();
         gtk_revealer_set_transition_type(GTK_REVEALER(widgets.revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
@@ -153,7 +159,7 @@ auto create(const Spec& spec) -> Widgets {
         gtk_list_box_set_selection_mode(GTK_LIST_BOX(widgets.childList), GTK_SELECTION_SINGLE);
         addCssClass(widgets.childList, "lw-child-list");
         gtk_container_add(GTK_CONTAINER(widgets.revealer), widgets.childList);
-        gtk_box_append(GTK_BOX(rowBox), widgets.revealer);
+        gtk_box_append(GTK_BOX(widgets.children), widgets.revealer);
     }
 
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(widgets.row), rowBox);
