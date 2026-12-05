@@ -53,19 +53,23 @@ Xournal++ 没有 Markdown 渲染层,`## 标题` 会原样显示成五个字符�
 
 | 文件 | 作用 | 实际行数(P2.5 后) |
 |---|---|---|
-| `src/core/gui/sidebar/notebook/SidebarNotebook.h` | 侧栏标签类声明、树/色点/菜单接线 | **123** |
-| `src/core/gui/sidebar/notebook/SidebarNotebook.cpp` | 树构建、事件、页面打开/高亮、色点/右键菜单 UI | **684** |
+| `src/core/gui/sidebar/notebook/SidebarNotebook.h` | 侧栏标签类声明、树/色点/标题/自测 | **170** |
+| `src/core/gui/sidebar/notebook/SidebarNotebook.cpp` | 树构建、事件、打开/高亮、色点、标题扫描/跳转、自测 | **1500** |
+| `src/core/gui/sidebar/notebook/NotebookRow.h` | 统一行 factory(notebook/section/page/heading) | **54** |
+| `src/core/gui/sidebar/notebook/NotebookRow.cpp` | 行卡片、缩进、badge/chevron/dot/glyph、revealer | **154** |
 | `src/core/gui/sidebar/notebook/NotebookColors.h` | 哈希派生、调色板、INI、对比度模型声明 | **74** |
 | `src/core/gui/sidebar/notebook/NotebookColors.cpp` | FNV-1a、GPL 加载/过滤、覆写存储、对比度校正 | **461** |
-| `src/core/gui/sidebar/notebook/HeadingModel.h/.cpp`(P3) | 标题扫描/分级,可单测 | 待 P3 |
 
 ### 修改
 
 | 文件 | 改动 | 行数 |
 |---|---|---|
 | `src/core/gui/sidebar/Sidebar.cpp` | include + `initTabs()` 里 `addTab(std::make_unique<SidebarNotebook>(this->control));` | **+2** |
+| `src/core/control/actions/ActionDatabase.cpp` | **P4 放宽**:三个 `GSimpleAction`(`win.apply-heading-1/2/3`)+ 快捷键注册 + 析构清理 | **+60** |
+| `ui/mainmenubar.xml` | **P4 放宽**:`Text Font...` 后三条菜单项(Heading 1/2/3) | **+14** |
+| `src/core/control/actions/ActionProperties.h` | 未改:新增 action 需要新 `Action` enum 值,而 `Action.enum.h` 不在本轮允许清单内,故直接在 `ActionDatabase.cpp` 注册 | **0** |
+| `src/core/enums/Action.enum.h` | 未改(生成文件,不允许) | **0** |
 | `src/core/CMakeLists.txt` | **不需要改**:`:4` 是 `file(GLOB_RECURSE xournalpp_sources *.cpp *.h)`,新增 `.cpp` 重跑 `configure.sh` 即被收入 | 0 |
-| `src/core/control/settings/Settings.*` | (P4,可选)记住根目录 | ~30 |
 
 ---
 
@@ -217,7 +221,8 @@ layout->scrollAbs(x, view->getY() + t->getY() * xournal->getZoom());
 > 目标页内的 `Text::getY()` 必须先乘 zoom、再加该页视图的 `getY()`。
 > 两个约束:① 目标接近文档末尾时会被 GtkAdjustment 夹到 `upper − pageSize`,无法精确到顶;
 > ② `scrollAbs` 会按「可见面积最大页」间接改当前页 —— 目标页标题靠下时 current 可能变成下一页;
-> P3 **不**强行恢复目标页:实测 zoom1.5 跳到页内靠下标题时 current 会变成下一页,这是 `scrollAbs` 的正常语义;只记一次日志,侧栏高亮跟随文档真实当前页。\n> `Control` 没有 `setCurrentPage()`;P3 用 `control->firePageSelected(pageNo)`(与 XournalView 更新 currentPage 同一通知路径)再 `scrollAbs`。
+> P3 **不**强行恢复目标页:实测 zoom1.5 跳到页内靠下标题时 current 会变成下一页,这是 `scrollAbs` 的正常语义;只记一次日志,侧栏高亮跟随文档真实当前页。
+> `Control` 没有 `setCurrentPage()`;P3 用 `control->firePageSelected(pageNo)`(与 XournalView 更新 currentPage 同一通知路径)再 `scrollAbs`。
 
 ### 实时刷新
 

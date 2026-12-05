@@ -7,6 +7,7 @@
 
 #include "control/Control.h"
 #include "gui/MainWindow.h"
+#include "model/Font.h"       // for XojFont (heading actions)
 #include "util/GVariantTemplate.h"
 #include "util/safe_casts.h"  // for to_underlying Todo(cpp20) remove
 
@@ -16,6 +17,57 @@
 #define START_ROW "   * " << std::left << std::setw(30) << std::boolalpha << Action_toString(a)
 #endif
 
+namespace {
+
+struct HeadingActionDef {
+    const char* name;
+    double size;
+    const char* accelerator;
+};
+
+/**
+ * P4 heading actions. Control::fontChanged() is the same path as the font dialog: it applies the
+ * font to the active EditSelection (one undo step) and to an open TextEditor, and also updates the
+ * default tool font. Font weight/colour cannot be expressed by XojFont, so this is size-only.
+ */
+void activateHeadingAction(GSimpleAction* action, GVariant*, gpointer data) {
+    auto* ctrl = static_cast<Control*>(data);
+    const char* name = g_action_get_name(G_ACTION(action));
+    const double size = name[std::string(name).size() - 1] == '1' ? 26.0
+                        : name[std::string(name).size() - 1] == '2' ? 20.0
+                                                                   : 15.0;
+    XojFont font = ctrl->getSettings()->getFont();
+    font.setSize(size);
+    ctrl->fontChanged(font);
+    g_message("XOPP-HEADING-ACTION: %s size=%.0f (fontChanged: selection/editor/default)", name, size);
+}
+
+void addHeadingActions(Control* ctrl, GtkApplicationWindow* win) {
+    static constexpr HeadingActionDef defs[] = {
+#ifdef __APPLE__
+            {"apply-heading-1", 26.0, "<Meta><Alt>1"},
+            {"apply-heading-2", 20.0, "<Meta><Alt>2"},
+            {"apply-heading-3", 15.0, "<Meta><Alt>3"},
+#else
+            {"apply-heading-1", 26.0, "<Ctrl><Alt>1"},
+            {"apply-heading-2", 20.0, "<Ctrl><Alt>2"},
+            {"apply-heading-3", 15.0, "<Ctrl><Alt>3"},
+#endif
+    };
+    for (const auto& def: defs) {
+        GSimpleAction* action = g_simple_action_new(def.name, nullptr);
+        g_signal_connect(G_OBJECT(action), "activate", G_CALLBACK(activateHeadingAction), ctrl);
+        g_action_map_add_action(G_ACTION_MAP(win), G_ACTION(action));
+        g_object_unref(action);
+        std::string fullName = std::string("win.") + def.name;
+        const char* accels[] = {def.accelerator, nullptr};
+        if (GtkApplication* app = gtk_window_get_application(GTK_WINDOW(win)); app) {
+            gtk_application_set_accels_for_action(app, fullName.c_str(), accels);
+        }
+    }
+}
+
+}  // namespace
 template <Action a, class U = void>
 struct InitiallyEnabled {
     static inline void setup(ActionDatabase* db, Control*) { db->enableAction(a, true); }
@@ -166,9 +218,17 @@ void ActionDatabase::Populator::populate(ActionDatabase* db) {
 ActionDatabase::ActionDatabase(Control* control):
         control(control), win(GTK_APPLICATION_WINDOW(control->getWindow()->getWindow())) {
     Populator::populate(this);
+    addHeadingActions(control, this->win);
 }
 
 ActionDatabase::~ActionDatabase() {
+    // Custom P4 actions are not part of the enum-indexed gActions array; remove them so no
+    // callback can fire after the Control instance is gone.
+    if (this->win) {
+        for (const char* name: {"apply-heading-1", "apply-heading-2", "apply-heading-3"}) {
+            g_action_map_remove_action(G_ACTION_MAP(this->win), name);
+        }
+    }
     auto sig = signalIds.begin();
     for (auto& a: gActions) {
         /**

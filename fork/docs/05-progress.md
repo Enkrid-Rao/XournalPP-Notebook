@@ -8,6 +8,43 @@
 
 ---
 
+---
+
+## 2026-12-05 — **P4 通过:H1/H2/H3 标题动作**
+
+### 完成内容
+- 三个 action:`win.apply-heading-1/2/3` → 字号 26/20/15(与 P3 检测区间一致);
+  快捷键 `<Ctrl><Alt>1/2/3`(确认无冲突);菜单位置在「文本字体...」下方。
+- 应用语义选 **(a)**:走 `Control::fontChanged(XojFont)` —— 与字体对话框同一条路径:
+  有 `EditSelection` 时 `sel->setFont()` 作为**一个 undo 步**;打开 `TextEditor` 时 `editor->setFont()`;
+  同时更新默认文本工具字号。字号之外的**字重/颜色未应用**(`XojFont` 只有 name+size),已在 README/07 标注。
+- 无选中/无编辑器时:action 只更新默认工具字号,不碰文档、不崩溃(selftest `heading-actions-no-target`)。
+- 上游 diff 放宽(批准):**ActionDatabase.cpp +60**、**mainmenubar.xml +14**、Sidebar.cpp +2 不变;
+  `ActionProperties.h` / `Action.enum.h` **0 行**(enum 是生成文件且不在允许清单,故在 ActionDatabase.cpp
+  直接注册 `GSimpleAction`)。完整基线见 README、02 §2、06 §4。
+
+### selftest 12/12 PASS
+| case | 结果 |
+|---|---|
+| 原 9 项(expand / open / refresh / override / reset / jump×2 / empty / centers) | 全 PASS |
+| apply-heading-2 | PASS `textSize=20 outlineLevel=2 undoable=yes`(选中 12pt 文本 → H2 出现在 outline) |
+| outline-h1h2h3 | PASS `rows=3 levels=1,2,3`(26/20/15 共存,按 y) |
+| heading-actions-no-target | PASS `pages=4, defaultFontSize=15`,无崩溃 |
+| **RESULT** | **pass=12 fail=0** |
+
+### 证据
+`build/evidence/P4-menu.png`(菜单 + 快捷键)、`P4-selftest.log`。
+
+### 仍需 HUMAN
+- 真实键盘按 `Ctrl+Alt+1/2/3` 的手感/焦点(selftest 走 GAction 激活,未模拟按键)。
+- 打开 TextEditor 时改字号后的光标/撤销观感(代码路径已接,未做 GUI 自动测试)。
+- 字重/颜色预设:本轮明确未做(仅字号)。
+
+### 下一个卡点
+P5:精修(专用图标、搜索框、展开状态记忆、150% DPI 人工复核)。
+
+---
+
 ## 2026-12-05 — **P3.5 通过:侧栏视觉修复**
 
 按 `P3-headings.png` 的 7 个具体缺陷逐条修,不做泛化"美化":
@@ -311,7 +348,7 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 - [x] P2.7:行卡片系统(header/footer、卡片、选中覆盖、暗色、长名省略)(截图 `P2.7-*.png`;hover/150% 需人工)
 - [x] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新(selftest 8/8;截图 `P3-headings.png`)
 - [x] P3.5:侧栏视觉修复(标题对齐、THIS PAGE 区头、header 卡片、统一 2px 间距、hover 伪状态截图)(selftest 9/9;截图 `P3.5-*.png`)
-- [ ] P4:H1/H2/H3 一键标题动作(菜单 + 快捷键)
+- [x] P4:H1/H2/H3 一键标题动作(菜单 + 快捷键)(selftest 12/12;截图 `P4-menu.png`;字重/颜色未做)
 - [ ] P5:精修(图标、缩进、CSS、搜索框、展开状态记忆)
 
 ## A 线(与侧栏无关,可并行/独立分支)

@@ -140,6 +140,16 @@
 | scrollAbs 的当前页副作用可复现:zoom1.5 跳 page1 的 y=600 → currentPage=2(邻居),代码只记一次日志、不强行拉回 | `XOPP-HEADINGS: scroll side effect` |
 | 刷新:pageSelected / pageChanged / documentChanged 重建 / 手动刷新 / 每次树重建后 | `refreshHeadings()` 调用点;self-test refresh PASS |
 | `XOPP_NOTEBOOK_SELFTEST=all` 8/8 PASS | `build/evidence/P3-selftest.log` |
+## P4 标题动作(2026-12-05)
+
+| 事实 | 证据 |
+|---|---|
+| `Control::fontChanged(XojFont)` 是字体对话框的同一路径:对当前 `EditSelection` 加 `sel->setFont()` undo 动作,对打开的 `TextEditor` 调 `editor->setFont()`,并更新默认工具字体 | `Control.cpp:2503-2515`;self-test `apply-heading-2` PASS,undoable=yes |
+| `XojFont` 只含 name + size,不能表达字重/颜色 | `model/Font.h`;因此三个 action 只设字号 26/20/15 |
+| Action 系统按 `Action` enum 索引,新增 action 需要 `Action.enum.h`;本轮允许清单不含该生成文件 | `ActionDatabase.h` / `Action.enum.h`;改用 `ActionDatabase.cpp` 内 `GSimpleAction` 注册 |
+| `Ctrl+Alt+1/2/3` 在 `ActionProperties.h` 与 `mainmenubar.xml` 中均未被占用 | grep `Alt` 无匹配;菜单截图显示三个快捷键 |
+| 无选中/无编辑器时执行 action 不崩溃、不改文档页数,只更新默认工具字号 | self-test `heading-actions-no-target` PASS:pages=4, defaultFontSize=15 |
+| 一页 26/20/15 三种标题同时存在时,outline 按 y 顺序列出 H1/H2/H3 | self-test `outline-h1h2h3` PASS:levels=1,2,3 |
 ## 插件系统(旧的插件路线留档)
 
 | 事实 | 出处 |

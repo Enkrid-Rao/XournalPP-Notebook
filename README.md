@@ -5,6 +5,24 @@
 
 <img src="readme/main.png" width=550px% title="Xournal++ on GNU/Linux"/>
 
+## Fork: OneNote-style notebook sidebar
+
+This fork adds a notebook tree (notebook → section → page) with hashed colors and an in-page heading
+outline. The upstream diff is intentionally small and audited as of P4:
+
+| Upstream file | Added lines | Purpose |
+|---|---:|---|
+| `src/core/gui/sidebar/Sidebar.cpp` | **+2** | include + `addTab(SidebarNotebook)` |
+| `src/core/control/actions/ActionDatabase.cpp` | **+60** | three `win.apply-heading-1/2/3` GSimpleActions, accelerators, shutdown cleanup |
+| `ui/mainmenubar.xml` | **+14** | three menu items next to "Text Font..." |
+| `src/core/control/actions/ActionProperties.h` | **+0** | untouched: `Action.enum.h` is outside the approved edit list, so the actions are registered directly in `ActionDatabase.cpp` instead of adding enum entries |
+| `src/core/enums/Action.enum.h` | **+0** | untouched |
+| all other upstream files | **+0** | |
+
+New code lives under `src/core/gui/sidebar/notebook/` (`SidebarNotebook`, `NotebookColors`, `NotebookRow`).
+The heading actions apply the size (26/20/15) through `Control::fontChanged`: selected text and an open
+text editor are updated as one undoable step, and the default text tool size is updated too. Font weight
+and colour are **not** applied by these actions (`XojFont` only carries name + size).
 ## Translations
 
 Would you like to see Xournal++ in your own language? Translators are welcome to contribute to Xournal++.

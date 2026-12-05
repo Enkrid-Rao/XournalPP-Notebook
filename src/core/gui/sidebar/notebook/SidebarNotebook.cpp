@@ -8,6 +8,8 @@
 
 #include "control/Control.h"                        // for Control
 #include "control/settings/Settings.h"              // for Settings
+#include "undo/UndoRedoHandler.h"                    // for UndoRedoHandler::canUndo
+#include "control/tools/EditSelection.h"             // for SelectionFactory
 #include "control/zoom/ZoomControl.h"                // for ZoomControl::setZoom
 #include "gui/Layout.h"                             // for Layout::scrollAbs
 #include "gui/MainWindow.h"                         // for MainWindow::isDarkTheme
@@ -1162,7 +1164,7 @@ gboolean SidebarNotebook::hoverCleanupTick(gpointer data) {
 gboolean SidebarNotebook::selfTestTick(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
     self->runSelfTestStep();
-    return self->selfTestStep > 9 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
+    return self->selfTestStep > 12 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
 }
 
 void SidebarNotebook::runSelfTestStep() {
@@ -1322,7 +1324,117 @@ void SidebarNotebook::runSelfTestStep() {
                            (labelVisible ? "yes" : "no"));
             return;
         }
-        case 8: {  // leading elements share one optical center
+        case 8: {  // apply-heading-2 on a selected text element (real action path)
+            if (this->selfTestWait == 0) {
+                this->control->firePageSelected(0);
+                this->selfTestWait = 1;
+                return;
+            }
+            XournalView* xournal = this->control->getWindow() ? this->control->getWindow()->getXournal() : nullptr;
+            Document* doc = this->control->getDocument();
+            if (!xournal || !doc) {
+                record(false, "apply-heading-2", "(no xournal/document)");
+                return;
+            }
+            PageRef page;
+            const Text* target = nullptr;
+            const size_t pageNo = this->control->getCurrentPageNo();
+            doc->lock_shared();
+            if (pageNo < doc->getPageCount()) {
+                page = doc->getPage(pageNo);
+            }
+            if (page) {
+                for (const Layer* layer: page->getLayersView()) {
+                    for (const auto& e: layer->getElementsView()) {
+                        if (e->getType() == ELEMENT_TEXT) {
+                            const auto* text = static_cast<const Text*>(e);
+                            if (std::abs(text->getFontSize() - 12.0) < 0.1) {
+                                target = text;
+                                break;
+                            }
+                        }
+                    }
+                    if (target) {
+                        break;
+                    }
+                }
+            }
+            doc->unlock_shared();
+            XojPageView* view = xournal->getViewFor(pageNo);
+            if (!page || !target || !view) {
+                record(false, "apply-heading-2", "(no 12pt text on page 0)");
+                return;
+            }
+            auto selection = SelectionFactory::createFromElementOnActiveLayer(this->control, page, view, target);
+            if (!selection) {
+                record(false, "apply-heading-2", "(selection could not be created)");
+                return;
+            }
+            xournal->setSelection(selection.release());
+            g_action_group_activate_action(G_ACTION_GROUP(this->control->getGtkWindow()), "apply-heading-2", nullptr);
+            const double size = target->getFontSize();
+            xournal->clearSelection();
+            this->refreshHeadings();
+            GtkListBoxRow* heading = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), 0);
+            auto* jump = heading ? static_cast<HeadingJump*>(g_object_get_data(G_OBJECT(heading), kLwHeading)) : nullptr;
+            const int level = jump ? jump->level : 0;
+            const bool undoable = this->control->getUndoRedoHandler()->canUndo();
+            record(std::abs(size - 20.0) < 0.01 && level == 2, "apply-heading-2",
+                   "textSize=" + std::to_string(static_cast<long long>(size)) +
+                           " outlineLevel=" + std::to_string(level) + " undoable=" + (undoable ? "yes" : "no"));
+            return;
+        }
+        case 9: {  // three heading sizes coexist on one page, listed in y order
+            if (this->selfTestWait == 0) {
+                this->control->firePageSelected(1);
+                this->selfTestWait = 1;
+                return;
+            }
+            this->refreshHeadings();
+            std::string levels;
+            int count = 0;
+            int previousLevel = 0;
+            bool ordered = true;
+            while (GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), count)) {
+                auto* jump = static_cast<HeadingJump*>(g_object_get_data(G_OBJECT(row), kLwHeading));
+                const int level = jump ? jump->level : 0;
+                if (!levels.empty()) {
+                    levels += ",";
+                }
+                levels += std::to_string(level);
+                if (level <= previousLevel) {
+                    ordered = false;
+                }
+                previousLevel = level;
+                ++count;
+            }
+            record(count == 3 && levels == "1,2,3" && ordered, "outline-h1h2h3",
+                   "rows=" + std::to_string(count) + " levels=" + levels);
+            return;
+        }
+        case 10: {  // no target: actions must not crash and must not touch the document
+            XournalView* xournal = this->control->getWindow() ? this->control->getWindow()->getXournal() : nullptr;
+            Document* doc = this->control->getDocument();
+            if (!xournal || !doc) {
+                record(false, "heading-actions-no-target", "(no xournal/document)");
+                return;
+            }
+            xournal->clearSelection();
+            doc->lock_shared();
+            const size_t pagesBefore = doc->getPageCount();
+            doc->unlock_shared();
+            g_action_group_activate_action(G_ACTION_GROUP(this->control->getGtkWindow()), "apply-heading-1", nullptr);
+            g_action_group_activate_action(G_ACTION_GROUP(this->control->getGtkWindow()), "apply-heading-3", nullptr);
+            doc->lock_shared();
+            const size_t pagesAfter = doc->getPageCount();
+            doc->unlock_shared();
+            const double defaultSize = this->control->getSettings()->getFont().getSize();
+            record(pagesBefore == pagesAfter && std::abs(defaultSize - 15.0) < 0.1, "heading-actions-no-target",
+                   "no selection/editor: no crash, pages=" + std::to_string(pagesAfter) +
+                           ", defaultFontSize=" + std::to_string(static_cast<long long>(defaultSize)));
+            return;
+        }
+        case 11: {  // leading elements share one optical center
             double dotCenter = 0;
             double glyphCenter = 0;
             GtkWidget* dot = nullptr;
@@ -1366,9 +1478,9 @@ void SidebarNotebook::runSelfTestStep() {
                            " delta=" + std::to_string(static_cast<long long>(std::abs(dotCenter - glyphCenter))));
             return;
         }
-        case 9: {
+        case 12: {
             g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", this->selfTestPass, this->selfTestFail);
-            this->selfTestStep = 10;
+            this->selfTestStep = 13;
             return;
         }
         default:

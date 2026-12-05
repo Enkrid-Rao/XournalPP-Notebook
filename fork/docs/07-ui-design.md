@@ -43,7 +43,12 @@
 | 页内 H2 | 42 px | 13 px / 600 | 82% |
 | 页内 H3 | 56 px | 13 px / 500 | 62% |
 
-> P2.7/P3 实装值(2026-12-05):所有行标签统一 13 px;folder/page 的缩进与字重如上;H2/H3 的透明度通过 label 颜色 alpha 实现。\n\n**为什么不用颜色区分层级**:① 色弱用户可用;② 一棵树里同时出现 6 种颜色的标题会非常吵;
+> P2.7/P3 实装值(2026-12-05):所有行标签统一 13 px;folder/page 的缩进与字重如上;H2/H3 的透明度通过 label 颜色 alpha 实现。
+
+**P4 标题动作**:菜单「文本字体...」下新增 Heading 1/2/3(`Ctrl+Alt+1/2/3`),只套用**字号** 26/20/15;
+应用路径为 `Control::fontChanged`:选中文本/打开的 TextEditor 同步更新(选中文本是一个 undo 步),
+新输入的文本使用更新后的默认工具字号。字重/颜色不在 action 范围(`XojFont` 只有 name+size)。
+**为什么不用颜色区分层级**:① 色弱用户可用;② 一棵树里同时出现 6 种颜色的标题会非常吵;
 ③ 颜色应该留给**唯一需要强表达的东西**——当前选中项。
 
 ### 1.4 侧栏配色(语义 token,2026-12-05 P2.7 实装值)
@@ -58,7 +63,8 @@
 | `--lw-hover` | `rgba(0,0,0,.05)` | `rgba(255,255,255,.06)` | 行悬停底色 |
 | `--lw-selected` | `rgba(31,111,235,.14)` | `rgba(88,166,255,.18)` | 选中底色 |
 | `--lw-line` | `rgba(0,0,0,.08)` | `rgba(255,255,255,.10)` | header 下边线、heading 分隔线 |
-| `--lw-header-tint` | `rgba(0,0,0,.03)` | `rgba(255,255,255,.04)` | header 背景 tint(让 header 像"笔记本"而不是第 0 行) |\n| `--lw-radius` | `7px` | 同 | 行卡片圆角(含左侧强调条两角) |
+| `--lw-header-tint` | `rgba(0,0,0,.03)` | `rgba(255,255,255,.04)` | header 背景 tint(让 header 像"笔记本"而不是第 0 行) |
+| `--lw-radius` | `7px` | 同 | 行卡片圆角(含左侧强调条两角) |
 | `--lw-row-h` | `30px` | 同 | 行 header 高度 |
 | `--lw-header-h` | `30px` | 同 | 顶栏(根目录名 + 色点 + 折叠 chevron) |
 | `--lw-footer-h` | `32px` | 同 | 底栏(刷新 + item count) |
@@ -72,7 +78,10 @@
 - 选中行 = `.lw-row-header` 的 `background-color: --lw-selected` + `border-left: 3px solid --lw-accent`;
   为保持内容始终落在 8 px gutter 上,header 使用 `border-left 3px + padding-left 5px`(base)+ 缩进类叠加。
 - page glyph 用 stock `text-x-generic-symbolic`;header 根目录点用 `NotebookColors` 对 key `.` 的派生色,不另造调色板。
-- 行卡片背景画在 `.lw-row-header` 上(不是 `GtkListBoxRow`),因为展开的 folder 行内含子树,不能整块高亮。\n- **行距**:2 px `margin-bottom` 只加在 `.lw-row-header`;嵌套 `child-list` 和 `row` 都不再加 margin,保证每个层级只有一次 2 px。\n- **标题行对齐**:选 12 px 等级 badge(数字 1/2/3)+2 px margin_end + 常规 6 px box gap = 20 px,与 page glyph(14 px)+6 px gap 同列;badge 的 CSS `min-width:10px` + 1 px 边框 = 外宽 12 px。\n- **THIS PAGE 区头**:文字直接用大写 msgid;11 px / 600 / letter-spacing .06em / opacity .55;`padding:4px 8px; margin-bottom:4px`;`heading-section` 的 `margin-top:8px` + 唯一一条 `border-top:1px solid --lw-line`。
+- 行卡片背景画在 `.lw-row-header` 上(不是 `GtkListBoxRow`),因为展开的 folder 行内含子树,不能整块高亮。
+- **行距**:2 px `margin-bottom` 只加在 `.lw-row-header`;嵌套 `child-list` 和 `row` 都不再加 margin,保证每个层级只有一次 2 px。
+- **标题行对齐**:选 12 px 等级 badge(数字 1/2/3)+2 px margin_end + 常规 6 px box gap = 20 px,与 page glyph(14 px)+6 px gap 同列;badge 的 CSS `min-width:10px` + 1 px 边框 = 外宽 12 px。
+- **THIS PAGE 区头**:文字直接用大写 msgid;11 px / 600 / letter-spacing .06em / opacity .55;`padding:4px 8px; margin-bottom:4px`;`heading-section` 的 `margin-top:8px` + 唯一一条 `border-top:1px solid --lw-line`。
 - 过渡: hover `120ms ease-out`,selected `160ms ease-out`(GTK3 解析器不支持 `cubic-bezier()` 写法,降级为 ease-out)。
 - 主题 CSS 为每个我们创建的 widget 各自 `gtk_style_context_add_provider`(GTK3 的 per-widget provider 不会继承给子 widget),
   **从未** 加到 screen;所有选择器前缀 `.lw-notebook`。四个旧标签页实测截图不变(`P2.7-other-tabs.png`)。

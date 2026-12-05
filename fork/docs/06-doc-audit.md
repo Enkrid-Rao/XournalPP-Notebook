@@ -76,3 +76,25 @@
 `85adf6c` 的方向和事实都对,新增的 D6/P2.5 质量也不错。真正需要动的只有三件事:
 **R1 存储格式(JSON→TSV)**、**R2 控件选型(收敛到 ListBox)**、**R3 补 install 步骤**;
 R4/R5/R6 属于补全定义,不改架构。
+---
+
+## 4. P4 上游 diff 审计(2026-12-05)
+
+P2.7/P3 的「上游 diff = Sidebar.cpp +2」口径在 P4 **按批准放宽**,当前精确基线:
+
+| 上游文件 | 新增 | 删除 | 说明 |
+|---|---:|---:|---|
+| `src/core/gui/sidebar/Sidebar.cpp` | +2 | 0 | include + `addTab()` |
+| `src/core/control/actions/ActionDatabase.cpp` | +60 | 0 | 三个 `GSimpleAction` + `Ctrl+Alt+1/2/3` + 析构清理 |
+| `ui/mainmenubar.xml` | +14 | 0 | 三个菜单项 |
+| `src/core/control/actions/ActionProperties.h` | 0 | 0 | **未改** |
+| `src/core/enums/Action.enum.h` | 0 | 0 | **未改**(生成文件;不在允许清单) |
+| 其他上游文件 | 0 | 0 | |
+
+**偏差说明**:批准清单允许在 `ActionProperties.h` 加条目,但 action 条目必须对应 `Action` enum 值,
+而 `Action.enum.h`(生成文件)不在允许编辑清单内。为了不越界,三个 action 改为在允许的
+`ActionDatabase.cpp` 里用 `g_simple_action_new` 直接注册;菜单 XML 仍用 `win.apply-heading-*`。
+`ActionProperties.h` 因此 0 行改动。三个快捷键经 grep 确认在 `ActionProperties.h` / `mainmenubar.xml`
+中没有占用。
+
+旧文档中所有「上游 diff = +2」的说法均以本节为准;`07`/`05` 的行为描述不变。
