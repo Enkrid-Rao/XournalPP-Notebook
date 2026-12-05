@@ -71,7 +71,7 @@ GTK icon theme 不解析 `currentColor`,所以颜色写死在每个目录的文�
 | 控件 | `GtkSearchEntry`,树 header 与树之间 |
 | 尺寸 | CSS `min-height:28px` + `margin:6px 8px`(无固定 height request) |
 | placeholder | `Search notes` |
-| 防抖 | 150 ms;每次输入取消旧 timer,不重建树,只改行可见性 |
+| 防抖 | GtkSearchEntry 内置 `search-delay` 150 ms(默认);`search-changed` 里只做行可见性过滤,不重建树 |
 | 语义 | page 按文件名匹配、folder 按目录名匹配(UTF-8 小写 contains);命中页强制祖先 folder 可见且展开;显示 muted `N results`(含 0) |
 | 清除 | GtkSearchEntry clear 按钮 / Esc;清除后 `applyExpansionState()` 恢复搜索前的展开状态 |
 | 键盘 | **Ctrl+Alt+F** 聚焦搜索框(上游 Ctrl+F 已是 Find,不抢);Esc 清空 |

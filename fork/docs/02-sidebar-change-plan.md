@@ -54,7 +54,7 @@ Xournal++ 没有 Markdown 渲染层,`## 标题` 会原样显示成五个字符�
 | 文件 | 作用 | 实际行数(P2.5 后) |
 |---|---|---|
 | `src/core/gui/sidebar/notebook/SidebarNotebook.h` | 侧栏标签类声明、树/色点/标题/搜索/持久化/自测 | **203** |
-| `src/core/gui/sidebar/notebook/SidebarNotebook.cpp` | 树构建、事件、打开/高亮、色点、标题、搜索过滤、展开持久化、自测 | **2047** |
+| `src/core/gui/sidebar/notebook/SidebarNotebook.cpp` | 树构建、事件、打开/高亮、色点、标题、搜索过滤、展开持久化、自测 | **2054** |
 | `src/core/gui/sidebar/notebook/NotebookRow.h` | 统一行 factory(notebook/section/page/heading) | **56** |
 | `src/core/gui/sidebar/notebook/NotebookRow.cpp` | 行卡片、缩进、badge/chevron/dot/glyph/row icon、revealer | **163** |
 | `src/core/gui/sidebar/notebook/NotebookColors.h` | 哈希派生、调色板、INI、对比度、共享 escaping | **79** |

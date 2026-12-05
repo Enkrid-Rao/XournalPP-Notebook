@@ -560,7 +560,14 @@ void SidebarNotebook::scheduleSearch() {
         this->clearSearchFilter();
         return;
     }
-    this->searchDebounceSource = g_timeout_add(150, &SidebarNotebook::onSearchDebounce, this);
+    // GtkSearchEntry already debounces "search-changed" by 150 ms (search-delay default).
+    // Filtering is a visibility pass only, never a tree rebuild.
+    this->searchQuery = text;
+    const gint64 start = g_get_monotonic_time();
+    this->applySearchFilter();
+    this->lastSearchMs = static_cast<int>((g_get_monotonic_time() - start) / 1000);
+    g_message("XOPP-SEARCH: query=\"%s\" matches=%d ms=%d", this->searchQuery.c_str(), this->searchMatchCount,
+              this->lastSearchMs);
 }
 
 gboolean SidebarNotebook::onSearchDebounce(gpointer data) {
@@ -1536,7 +1543,7 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
     g_message("XOPP-SELFTEST: START mode=all root=\"%s\" page=\"%s\" folder=\"%s\"",
               absoluteUtf8(self->workspaceRoot).c_str(), absoluteUtf8(self->selfTestPagePath).c_str(),
               absoluteUtf8(self->selfTestFolderPath).c_str());
-    g_timeout_add(400, &SidebarNotebook::selfTestTick, self);
+    g_timeout_add(250, &SidebarNotebook::selfTestTick, self);
     return G_SOURCE_REMOVE;
 }
 

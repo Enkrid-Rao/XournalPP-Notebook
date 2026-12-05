@@ -18,15 +18,16 @@
 - `2916872` P5.1 dedicated notebook/section icons
 - `d2dfd71` P5.2 notebook search with debounce, shortcuts and result count
 - `75cd035` P5.3 persist expansion state in notebook-ui.ini
-- `P5.4`(本次)uniform row pitch + DPI metrics + selftest instrumentation
+- `P5.4` uniform row pitch + DPI metrics + selftest instrumentation
+- `P5.5`(本次)搜索改用 GtkSearchEntry 原生 150 ms 防抖 + selftest 全表压进 timeout 12
 
 ### 完成内容
 - **图标**:新增 `xopp-sidebar-notebook.svg` / `xopp-sidebar-section.svg` 于 4 个主题目录(共 8 个新文件);
   tab 图标改为 `iconName("sidebar-notebook")`;notebook/section 行加 16 px 类型图标,保留色点;page 仍 14 px
   `text-x-generic-symbolic`。light `#1F2328`,dark `#E6EDF3`,24×24 viewBox / 1.75 stroke。
-- **搜索**:GtkSearchEntry(28 px min-height、6 px 上下 margin、clear button);150 ms 防抖;page 按文件名、
+- **搜索**:GtkSearchEntry(28 px min-height、6 px 上下 margin、clear button);使用其原生 `search-delay` 150 ms 防抖;page 按文件名、
   folder 按目录名匹配;命中页强制祖先可见+展开;`N results`;清空恢复展开状态。Ctrl+F 已被上游 Find
-  占用,改用 **Ctrl+Alt+F** 聚焦,Esc 清空。320 行实测过滤 **29 ms**。
+  占用,改用 **Ctrl+Alt+F** 聚焦,Esc 清空。320 行实测过滤 **29 ms**;all 内查询过滤 5–10 ms。
 - **持久化**:`notebook-ui.ini` `[expanded]` + 共享 `normalizeRelativePath()`/`escapeKey()`;500 ms 防抖保存,
   文档关闭/析构保存;缺失或损坏→全折叠;不保存滚动位置。
 - **行距/DPI**:实测发现 GTK 主题给 list row 的内边距造成 P3.5 截图里的不等 pitch(34/40/36);
@@ -48,7 +49,7 @@
 | **RESULT** | **pass=18 fail=0** |
 
 两连跑持久化:`persist-save` PASS expanded=2 → `persist-verify` PASS notebook=expanded section=expanded;
-文件内容 `notebooka=1` / `notebooka/section1=1`。搜索性能 320 行 29 ms;all 内 filter 4–5 ms。
+文件内容 `notebooka=1` / `notebooka/section1=1`。搜索性能 320 行 29 ms;all 内 filter 5–10 ms;最终 18 项全表在 `timeout 12` 内完成(RC=124)。
 
 ### 证据
 `build/evidence/P5-icons-light.png`、`P5-icons-dark.png`、`P5-search-active.png`、`P5-expanded-light.png`、
