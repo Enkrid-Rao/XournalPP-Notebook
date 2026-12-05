@@ -1,29 +1,26 @@
 #include "SidebarNotebook.h"
 
-#include <algorithm>     // for sort, clamp
+#include <algorithm>     // for sort, replace
 #include <cmath>         // for lround
 #include <system_error>  // for error_code
 #include <utility>       // for move
 #include <vector>        // for vector
 
-#include "control/Control.h"             // for Control
-#include "control/settings/Settings.h"   // for Settings
-#include "gui/MainWindow.h"              // for MainWindow::isDarkTheme
-#include "model/Document.h"              // for Document
-#include "util/PathUtil.h"               // for getBuiltInPaletteDirectoryPath
-#include "util/StringUtils.h"            // for char_cast
-#include "util/gtk4_helper.h"            // for gtk_box_append, ...
-#include "util/i18n.h"                   // for _
-#include "util/utf8_view.h"              // for xoj::util::utf8
+#include "control/Control.h"                        // for Control
+#include "control/settings/Settings.h"              // for Settings
+#include "gui/MainWindow.h"                         // for MainWindow::isDarkTheme
+#include "gui/sidebar/Sidebar.h"                     // for Sidebar::setSelectedTab
+#include "gui/sidebar/notebook/NotebookRow.h"       // for NotebookRow
+#include "model/Document.h"                         // for Document
+#include "util/PathUtil.h"                          // for getBuiltInPaletteDirectoryPath
+#include "util/StringUtils.h"                       // for char_cast
+#include "util/gtk4_helper.h"                       // for gtk_box_append, ...
+#include "util/i18n.h"                              // for _
+#include "util/utf8_view.h"                         // for xoj::util::utf8
 
 namespace {
 
 constexpr int kMaxEntriesPerDirectory = 500;
-constexpr int kIndentPerLevel = 14;
-constexpr int kPageIndentRoot = 28;         // page directly in the root or in a notebook (P2.5 depth fix)
-constexpr int kPageIndentSection = 42;      // page inside a section
-constexpr int kNotebookDotDiameter = 10;
-constexpr int kSectionDotDiameter = 8;
 constexpr guint kExpandDurationMs = 180;
 constexpr guint kCollapseDurationMs = 140;
 
@@ -31,9 +28,8 @@ constexpr const char* kLwPath = "lw-path";
 constexpr const char* kLwKind = "lw-kind";
 constexpr const char* kLwList = "lw-list";
 constexpr const char* kLwRevealer = "lw-revealer";
-constexpr const char* kLwChevron = "lw-chevron";
-constexpr const char* kLwRelKey = "lw-relkey";
 constexpr const char* kLwColor = "lw-color";
+constexpr const char* kLwCurrentDotClass = "lw-current-dot-class";
 constexpr int kRowKindFolder = 1;
 constexpr int kRowKindPage = 2;
 
@@ -127,18 +123,146 @@ auto listDirectory(const fs::path& dir, bool wantDirectories) -> std::vector<fs:
     return out;
 }
 
+auto plural(int count, const char* singular, const char* pluralWord) -> std::string {
+    return std::to_string(count) + " " + (count == 1 ? singular : pluralWord);
+}
+
+/// The whole notebook UI is styled by one provider attached to our root widget's
+/// style context. It is never added to the screen, so other sidebar tabs are untouched.
+auto buildThemeCss(bool dark) -> std::string {
+    const char* fg = dark ? "#E6EDF3" : "#1F2328";
+    const char* fgH2 = dark ? "rgba(230,237,243,0.82)" : "rgba(31,35,40,0.82)";
+    const char* fgH3 = dark ? "rgba(230,237,243,0.62)" : "rgba(31,35,40,0.62)";
+    const char* dim = dark ? "rgba(230,237,243,0.61)" : "rgba(31,35,40,0.61)";
+    const char* accent = dark ? "#58A6FF" : "#1F6FEB";
+    const char* hover = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)";
+    const char* selected = dark ? "rgba(88,166,255,0.18)" : "rgba(31,111,235,0.14)";
+    const char* line = dark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
+
+    std::string css;
+    css += ".lw-notebook { background-color: transparent; }\n";
+    css += ".lw-notebook .lw-header { min-height: 30px; padding: 0 8px; border-bottom: 1px solid " + std::string(line) +
+           "; }\n";
+    css += ".lw-notebook .lw-header .lw-title { font-size: 13px; font-weight: 600; color: " + std::string(fg) + "; }\n";
+    css += ".lw-notebook .lw-header button, .lw-notebook .lw-footer button { min-width: 24px; min-height: 24px; "
+           "padding: 0; margin: 0; border-width: 0; background-color: transparent; }\n";
+    css += ".lw-notebook .lw-header button:hover, .lw-notebook .lw-footer button:hover { background-color: " +
+           std::string(hover) + "; border-radius: 7px; }\n";
+    css += ".lw-notebook .lw-hint { font-size: 12px; color: " + std::string(dim) + "; padding: 12px; }\n";
+    css += ".lw-notebook scrolledwindow { border-width: 0; }\n";
+    css += ".lw-notebook list { background-color: transparent; }\n";
+    css += ".lw-notebook .lw-tree { margin: 6px; }\n";
+    css += ".lw-notebook .lw-footer { min-height: 32px; padding: 0 8px; }\n";
+    css += ".lw-notebook .lw-meta { font-size: 11px; color: " + std::string(dim) + "; opacity: 0.6; }\n";
+    css += ".lw-notebook .lw-row { background-color: transparent; margin-bottom: 2px; }\n";
+    css += ".lw-notebook .lw-row-header { min-height: 30px; border-left: 3px solid transparent; border-radius: 7px; "
+           "padding: 0 8px 0 5px; transition: background-color 120ms ease-out; }\n";
+    css += ".lw-notebook .lw-row-header:hover { background-color: " + std::string(hover) + "; }\n";
+    css += ".lw-notebook row:selected .lw-row-header { background-color: " + std::string(selected) +
+           "; border-left-color: " + std::string(accent) +
+           "; transition: background-color 160ms ease-out; }\n";
+    css += ".lw-notebook .lw-indent-0 { padding-left: 5px; }\n";
+    css += ".lw-notebook .lw-indent-14 { padding-left: 19px; }\n";
+    css += ".lw-notebook .lw-indent-28 { padding-left: 33px; }\n";
+    css += ".lw-notebook .lw-indent-42 { padding-left: 47px; }\n";
+    css += ".lw-notebook .lw-indent-56 { padding-left: 61px; }\n";
+    css += ".lw-notebook .lw-label { font-size: 13px; color: " + std::string(fg) + "; }\n";
+    css += ".lw-notebook .lw-label-folder { font-weight: 600; }\n";
+    css += ".lw-notebook .lw-label-page { font-weight: 500; }\n";
+    css += ".lw-notebook .lw-label-h1 { font-weight: 700; }\n";
+    css += ".lw-notebook .lw-label-h2 { font-weight: 600; color: " + std::string(fgH2) + "; }\n";
+    css += ".lw-notebook .lw-label-h3 { font-weight: 500; color: " + std::string(fgH3) + "; }\n";
+    css += ".lw-notebook .lw-chevron { color: " + std::string(dim) + "; }\n";
+    css += ".lw-notebook .lw-page-glyph { color: " + std::string(dim) + "; }\n";
+    css += ".lw-notebook .lw-dot { border-radius: 50%; }\n";
+    css += ".lw-notebook .lw-child-list { margin-top: 2px; }\n";
+    css += ".lw-notebook .lw-heading-section { margin: 0 6px 6px 6px; border-top: 1px solid " + std::string(line) +
+           "; padding-top: 4px; }\n";
+    css += ".lw-notebook .lw-section-header { min-height: 24px; padding: 0 8px; font-size: 11px; font-weight: 600; "
+           "color: " +
+           std::string(dim) + "; opacity: 0.6; }\n";
+    css += ".lw-notebook .lw-empty-heading { font-size: 11px; color: " + std::string(dim) +
+           "; padding: 4px 8px 8px 8px; }\n";
+    css += ".lw-notebook list:focus row:selected .lw-row-header { outline: 2px solid " + std::string(accent) +
+           "; outline-offset: -2px; }\n";
+    return css;
+}
+
 }  // namespace
 
 SidebarNotebook::SidebarNotebook(Control* control):
         AbstractSidebarPage(control), iconNameHelper(control->getSettings()) {
+    this->colors = std::make_unique<NotebookColors>(control->getSettings()->getSettingsFile().parent_path() /
+                                                            "notebook-colors.ini",
+                                                    Util::getBuiltInPaletteDirectoryPath() / "xournalpp.gpl");
+    this->initUi();
+    registerListener(control);
+    this->rebuild();
+
+    if (const char* mode = g_getenv("XOPP_NOTEBOOK_SELFTEST"); mode && *mode) {
+        this->selfTestMode = mode;
+        g_timeout_add(1500, &SidebarNotebook::selfTestTick, this);
+    }
+}
+
+SidebarNotebook::~SidebarNotebook() {
+    if (this->themeProvider) {
+        if (this->root) {
+            gtk_style_context_remove_provider(gtk_widget_get_style_context(this->root),
+                                              GTK_STYLE_PROVIDER(this->themeProvider));
+        }
+        g_object_unref(this->themeProvider);
+        this->themeProvider = nullptr;
+    }
+    for (auto& [cssClass, provider]: this->dotProviders) {
+        g_object_unref(provider);
+    }
+    this->dotProviders.clear();
+}
+
+void SidebarNotebook::initUi() {
     this->root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_add_css_class(this->root, "lw-notebook");
+
+    this->themeProvider = gtk_css_provider_new();
+    gtk_style_context_add_provider(gtk_widget_get_style_context(this->root), GTK_STYLE_PROVIDER(this->themeProvider),
+                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    this->rebuildThemeCss(false);
+
+    // Header: notebook dot + root folder basename + optional collapse chevron.
+    this->header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_add_css_class(this->header, "lw-header");
+
+    this->headerDot = gtk_image_new();
+    gtk_widget_set_size_request(this->headerDot, 10, 10);
+    gtk_widget_set_valign(this->headerDot, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(this->headerDot, GTK_ALIGN_CENTER);
+
+    this->headerLabel = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(this->headerLabel), 0.0F);
+    gtk_label_set_ellipsize(GTK_LABEL(this->headerLabel), PANGO_ELLIPSIZE_END);
+    gtk_widget_set_hexpand(this->headerLabel, true);
+    gtk_widget_set_valign(this->headerLabel, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(this->headerLabel, "lw-title");
+
+    this->headerCollapseButton = gtk_button_new();
+    gtk_button_set_relief(GTK_BUTTON(this->headerCollapseButton), GTK_RELIEF_NONE);
+    gtk_widget_set_valign(this->headerCollapseButton, GTK_ALIGN_CENTER);
+    GtkWidget* collapseImage = gtk_image_new_from_icon_name("pan-down-symbolic", GTK_ICON_SIZE_MENU);
+    gtk_image_set_pixel_size(GTK_IMAGE(collapseImage), 12);
+    gtk_container_add(GTK_CONTAINER(this->headerCollapseButton), collapseImage);
+    gtk_widget_set_tooltip_text(this->headerCollapseButton, _("Collapse notebook tree"));
+    g_signal_connect(this->headerCollapseButton, "clicked", G_CALLBACK(&SidebarNotebook::onHeaderCollapseClicked),
+                     this);
+
+    gtk_box_append(GTK_BOX(this->header), this->headerDot);
+    gtk_box_append(GTK_BOX(this->header), this->headerLabel);
+    gtk_box_append(GTK_BOX(this->header), this->headerCollapseButton);
+    gtk_box_append(GTK_BOX(this->root), this->header);
 
     this->hint = gtk_label_new(_("Open a document to browse its notebook tree"));
     gtk_widget_add_css_class(this->hint, "dim-label");
-    gtk_widget_set_margin_top(this->hint, 12);
-    gtk_widget_set_margin_bottom(this->hint, 12);
-    gtk_widget_set_margin_start(this->hint, 12);
-    gtk_widget_set_margin_end(this->hint, 12);
+    gtk_widget_add_css_class(this->hint, "lw-hint");
     gtk_label_set_line_wrap(GTK_LABEL(this->hint), true);
     gtk_label_set_xalign(GTK_LABEL(this->hint), 0.0F);
     gtk_widget_set_valign(this->hint, GTK_ALIGN_START);
@@ -148,34 +272,75 @@ SidebarNotebook::SidebarNotebook(Control* control):
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(this->scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_vexpand(this->scroll, true);
 
+    this->content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_add_css_class(this->content, "lw-content");
+
     this->listBox = gtk_list_box_new();
+    gtk_widget_add_css_class(this->listBox, "lw-tree");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(this->listBox), GTK_SELECTION_SINGLE);
     g_signal_connect(this->listBox, "row-activated", G_CALLBACK(&SidebarNotebook::onRowActivated), this);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(this->scroll), this->listBox);
+    gtk_box_append(GTK_BOX(this->content), this->listBox);
+
+    // P3 heading outline container (kept empty/hidden until then).
+    this->headingSection = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_add_css_class(this->headingSection, "lw-heading-section");
+    GtkWidget* headingTitle = gtk_label_new(_("This page"));
+    gtk_widget_add_css_class(headingTitle, "lw-section-header");
+    gtk_label_set_xalign(GTK_LABEL(headingTitle), 0.0F);
+    this->headingList = gtk_list_box_new();
+    gtk_widget_add_css_class(this->headingList, "lw-heading-list");
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(this->headingList), GTK_SELECTION_SINGLE);
+    g_signal_connect(this->headingList, "row-activated", G_CALLBACK(&SidebarNotebook::onRowActivated), this);
+    this->headingEmpty = gtk_label_new(_("No headings on this page"));
+    gtk_widget_add_css_class(this->headingEmpty, "lw-empty-heading");
+    gtk_label_set_xalign(GTK_LABEL(this->headingEmpty), 0.0F);
+    gtk_box_append(GTK_BOX(this->headingSection), headingTitle);
+    gtk_box_append(GTK_BOX(this->headingSection), this->headingList);
+    gtk_box_append(GTK_BOX(this->headingSection), this->headingEmpty);
+    gtk_box_append(GTK_BOX(this->content), this->headingSection);
+    gtk_widget_set_visible(this->headingSection, false);
+
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(this->scroll), this->content);
     gtk_box_append(GTK_BOX(this->root), this->scroll);
 
-    this->bottomBar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    GtkWidget* refreshButton = gtk_button_new_from_icon_name("view-refresh", GTK_ICON_SIZE_BUTTON);
+    this->footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_add_css_class(this->footer, "lw-footer");
+
+    GtkWidget* refreshButton = gtk_button_new();
     gtk_button_set_relief(GTK_BUTTON(refreshButton), GTK_RELIEF_NONE);
-    gtk_widget_add_css_class(refreshButton, "flat");
-    gtk_widget_set_halign(refreshButton, GTK_ALIGN_START);
-    gtk_widget_set_margin_start(refreshButton, 4);
-    gtk_widget_set_margin_end(refreshButton, 4);
-    gtk_widget_set_margin_top(refreshButton, 2);
-    gtk_widget_set_margin_bottom(refreshButton, 2);
+    gtk_widget_set_valign(refreshButton, GTK_ALIGN_CENTER);
+    GtkWidget* refreshImage = gtk_image_new_from_icon_name("view-refresh", GTK_ICON_SIZE_BUTTON);
+    gtk_image_set_pixel_size(GTK_IMAGE(refreshImage), 16);
+    gtk_container_add(GTK_CONTAINER(refreshButton), refreshImage);
     gtk_widget_set_tooltip_text(refreshButton, _("Refresh notebook tree"));
     g_signal_connect(refreshButton, "clicked", G_CALLBACK(&SidebarNotebook::onRefreshClicked), this);
-    gtk_box_append(GTK_BOX(this->bottomBar), refreshButton);
-    gtk_box_append(GTK_BOX(this->root), this->bottomBar);
+
+    this->itemCountLabel = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(this->itemCountLabel), 1.0F);
+    gtk_widget_set_hexpand(this->itemCountLabel, true);
+    gtk_widget_set_valign(this->itemCountLabel, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(this->itemCountLabel, "lw-meta");
+
+    gtk_box_append(GTK_BOX(this->footer), refreshButton);
+    gtk_box_append(GTK_BOX(this->footer), this->itemCountLabel);
+    gtk_box_append(GTK_BOX(this->root), this->footer);
 
     gtk_widget_show_all(this->root);
+    this->attachThemeProvider(this->root);
+}
 
-    this->colors = std::make_unique<NotebookColors>(control->getSettings()->getSettingsFile().parent_path() /
-                                                            "notebook-colors.ini",
-                                                    Util::getBuiltInPaletteDirectoryPath() / "xournalpp.gpl");
-
-    registerListener(control);
-    this->rebuild();
+void SidebarNotebook::rebuildThemeCss(bool dark) {
+    if (!this->themeProvider) {
+        return;
+    }
+    const std::string css = buildThemeCss(dark);
+    GError* error = nullptr;
+    gtk_css_provider_load_from_data(this->themeProvider, css.c_str(), -1, &error);
+    if (error) {
+        g_warning("XOPP-NOTEBOOK: CSS parse problem: %s", error->message);
+        g_error_free(error);
+    }
+    this->cssDarkBuilt = dark;
 }
 
 void SidebarNotebook::enableSidebar() { this->rebuild(); }
@@ -201,6 +366,8 @@ void SidebarNotebook::documentChanged(DocumentChangeType type) {
 
 void SidebarNotebook::pageSelected(size_t) { this->updateCurrentRow(); }
 
+void SidebarNotebook::pageChanged(size_t) {}
+
 auto SidebarNotebook::currentDocumentPath() const -> fs::path {
     Document* doc = this->control ? this->control->getDocument() : nullptr;
     if (!doc) {
@@ -222,6 +389,8 @@ void SidebarNotebook::rebuild() {
 
     const fs::path docPath = this->currentDocumentPath();
     if (docPath.empty()) {
+        this->folderCount = 0;
+        this->pageCount = 0;
         this->setTreeVisible(false);
         this->rebuilding = false;
         return;
@@ -248,6 +417,7 @@ void SidebarNotebook::rebuild() {
 
     this->updateThemeColors();
     this->buildTree();
+    this->updateHeaderAndFooter();
     this->setTreeVisible(true);
     this->updateCurrentRow();
 
@@ -267,24 +437,6 @@ void SidebarNotebook::clearTree() {
     }
 }
 
-void SidebarNotebook::updateThemeColors() {
-    this->darkTheme = (this->control->getWindow() != nullptr) && this->control->getWindow()->isDarkTheme();
-
-    GdkRGBA background{0.96, 0.96, 0.96, 1.0};
-    GtkStyleContext* context = gtk_widget_get_style_context(this->listBox);
-    gtk_style_context_get_background_color(context, GTK_STATE_FLAG_NORMAL, &background);
-    if (background.alpha < 0.5) {
-        background = this->darkTheme ? GdkRGBA{0.11, 0.11, 0.11, 1.0} : GdkRGBA{0.96, 0.96, 0.96, 1.0};
-    }
-    const auto toByte = [](double value) -> uint8_t {
-        return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0, 1.0) * 255.0));
-    };
-    this->sidebarBackground = ColorU8(toByte(background.red), toByte(background.green), toByte(background.blue));
-    g_message("XOPP-COLORS: theme=%s sidebarBackground=%s (style alpha=%.2f)",
-              this->darkTheme ? "dark" : "light", NotebookColors::colorToHex(this->sidebarBackground).c_str(),
-              background.alpha);
-}
-
 void SidebarNotebook::buildTree() {
     const std::vector<fs::path> rootPages = listXoppFiles(this->workspaceRoot);
     const std::vector<fs::path> notebooks = listSubdirectories(this->workspaceRoot);
@@ -298,6 +450,9 @@ void SidebarNotebook::buildTree() {
 
     fs::path firstNotebook;
     fs::path firstSection;
+    this->folderCount = static_cast<int>(notebooks.size());
+    this->pageCount = 0;
+
     for (size_t i = 0; i < notebooks.size(); ++i) {
         const fs::path& notebook = notebooks[i];
         FolderRow notebookRow = this->createFolderRow(notebook, 0, notebookColors[i], notebookKeys[i]);
@@ -306,12 +461,13 @@ void SidebarNotebook::buildTree() {
             firstNotebook = notebook;
         }
 
-        // P2.5: a .xopp directly in the notebook root is a page row at depth-2 indentation.
+        // A .xopp directly in the notebook root sits under the notebook row (depth-2 indent).
         for (const fs::path& page: listXoppFiles(notebook)) {
-            GtkWidget* pageRow = this->createPageRow(page, kPageIndentRoot);
+            GtkWidget* pageRow = this->createPageRow(page, 28);
             g_object_set_data(G_OBJECT(pageRow), kLwList, notebookRow.childList);
             gtk_list_box_append(GTK_LIST_BOX(notebookRow.childList), pageRow);
             this->pageRows[pathKey(page)] = pageRow;
+            ++this->pageCount;
         }
 
         const std::vector<fs::path> sections = listSubdirectories(notebook);
@@ -321,6 +477,7 @@ void SidebarNotebook::buildTree() {
             sectionKeys.push_back(this->folderRelativeKey(section));
         }
         const std::vector<ColorU8> sectionColors = this->colors->resolveSiblingGroup(sectionKeys);
+        this->folderCount += static_cast<int>(sections.size());
 
         for (size_t j = 0; j < sections.size(); ++j) {
             const fs::path& section = sections[j];
@@ -330,22 +487,22 @@ void SidebarNotebook::buildTree() {
                 firstSection = section;
             }
             for (const fs::path& page: listXoppFiles(section)) {
-                GtkWidget* pageRow = this->createPageRow(page, kPageIndentSection);
+                GtkWidget* pageRow = this->createPageRow(page, 28);
                 g_object_set_data(G_OBJECT(pageRow), kLwList, sectionRow.childList);
                 gtk_list_box_append(GTK_LIST_BOX(sectionRow.childList), pageRow);
                 this->pageRows[pathKey(page)] = pageRow;
+                ++this->pageCount;
             }
         }
     }
 
-    // P2.5 depth fix: root-level .xopp files were invisible in P2. They now render in the
-    // outer list as page rows (depth-2 indentation), so the startup document is visible and
-    // can be highlighted.
+    // Root-level .xopp: outer list, depth-2 indentation, so the startup document is visible.
     for (const fs::path& page: rootPages) {
-        GtkWidget* pageRow = this->createPageRow(page, kPageIndentRoot);
+        GtkWidget* pageRow = this->createPageRow(page, 28);
         g_object_set_data(G_OBJECT(pageRow), kLwList, this->listBox);
         gtk_list_box_append(GTK_LIST_BOX(this->listBox), pageRow);
         this->pageRows[pathKey(page)] = pageRow;
+        ++this->pageCount;
     }
 
     if (!this->initialExpansionApplied) {
@@ -360,55 +517,29 @@ void SidebarNotebook::buildTree() {
 
     this->applyExpansionState();
     gtk_widget_show_all(this->listBox);
+    this->attachThemeProvider(this->listBox);
 }
 
 auto SidebarNotebook::createFolderRow(const fs::path& dir, int level, ColorU8 color,
                                       const std::string& relativeKey) -> FolderRow {
+    NotebookRow::Spec spec;
+    spec.kind = level == 0 ? NotebookRow::Kind::Notebook : NotebookRow::Kind::Section;
+    spec.label = fileNameUtf8(dir);
+    spec.tooltip = absoluteUtf8(dir);
+    spec.indent = level * 14;
+    spec.hasChevron = true;
+    const int dotDiameter = level == 0 ? 10 : 8;
+    spec.dotDiameter = dotDiameter;
+    spec.dotClass = this->registerDotClass(color, dotDiameter);
+    spec.expanded = this->expandedFolders.count(pathKey(dir)) > 0;
+
+    NotebookRow::Widgets widgets = NotebookRow::create(spec);
     FolderRow out;
-
-    out.row = gtk_list_box_row_new();
-    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(out.row), false);
-
-    GtkWidget* rowBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-
-    GtkWidget* button = gtk_button_new();
-    gtk_button_set_relief(GTK_BUTTON(button), GTK_RELIEF_NONE);
-    gtk_widget_add_css_class(button, "flat");
-    gtk_widget_set_halign(button, GTK_ALIGN_FILL);
-
-    GtkWidget* header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    gtk_widget_set_margin_start(header, 8 + level * kIndentPerLevel);
-    gtk_widget_set_margin_end(header, 8);
-    gtk_widget_set_margin_top(header, 2);
-    gtk_widget_set_margin_bottom(header, 2);
-
-    out.chevron = gtk_image_new_from_icon_name("pan-end-symbolic", GTK_ICON_SIZE_MENU);
-    const int dotDiameter = level == 0 ? kNotebookDotDiameter : kSectionDotDiameter;
-    GtkWidget* dot = this->createColorDot(color, dotDiameter);
-    GtkWidget* label = gtk_label_new(fileNameUtf8(dir).c_str());
-    gtk_label_set_xalign(GTK_LABEL(label), 0.0F);
-    gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
-    gtk_widget_set_hexpand(label, true);
-
-    gtk_box_append(GTK_BOX(header), out.chevron);
-    gtk_box_append(GTK_BOX(header), dot);
-    gtk_box_append(GTK_BOX(header), label);
-    gtk_container_add(GTK_CONTAINER(button), header);
-    g_signal_connect(button, "clicked", G_CALLBACK(&SidebarNotebook::onFolderClicked), this);
-    g_signal_connect(button, "button-press-event", G_CALLBACK(&SidebarNotebook::onFolderButtonPress), this);
-
-    out.revealer = gtk_revealer_new();
-    gtk_revealer_set_transition_type(GTK_REVEALER(out.revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
-    gtk_revealer_set_transition_duration(GTK_REVEALER(out.revealer), kExpandDurationMs);
-
-    out.childList = gtk_list_box_new();
-    gtk_list_box_set_selection_mode(GTK_LIST_BOX(out.childList), GTK_SELECTION_SINGLE);
-    g_signal_connect(out.childList, "row-activated", G_CALLBACK(&SidebarNotebook::onRowActivated), this);
-    gtk_container_add(GTK_CONTAINER(out.revealer), out.childList);
-
-    gtk_box_append(GTK_BOX(rowBox), button);
-    gtk_box_append(GTK_BOX(rowBox), out.revealer);
-    gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(out.row), rowBox);
+    out.row = widgets.row;
+    out.childList = widgets.childList;
+    out.revealer = widgets.revealer;
+    out.chevron = widgets.chevron;
+    this->applyDotProvider(widgets.dot, spec.dotClass);
 
     const bool isOverride = this->colors->hasOverride(relativeKey);
     const ColorU8 rendered = NotebookColors::adjustForTheme(color, this->sidebarBackground, this->darkTheme);
@@ -419,95 +550,182 @@ auto SidebarNotebook::createFolderRow(const fs::path& dir, int level, ColorU8 co
 
     g_object_set_data_full(G_OBJECT(out.row), kLwPath, g_strdup(absoluteUtf8(dir).c_str()), g_free);
     g_object_set_data(G_OBJECT(out.row), kLwKind, GINT_TO_POINTER(kRowKindFolder));
-    g_object_set_data_full(G_OBJECT(out.row), kLwRelKey, g_strdup(relativeKey.c_str()), g_free);
     g_object_set_data_full(G_OBJECT(out.row), kLwColor, g_strdup(NotebookColors::colorToHex(color).c_str()), g_free);
     g_object_set_data(G_OBJECT(out.row), kLwRevealer, out.revealer);
-    g_object_set_data(G_OBJECT(out.row), kLwChevron, out.chevron);
+    g_signal_connect(out.row, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
 
     this->folderWidgets[pathKey(dir)] = out;
     return out;
 }
 
 auto SidebarNotebook::createPageRow(const fs::path& file, int indent) -> GtkWidget* {
-    GtkWidget* row = gtk_list_box_row_new();
+    NotebookRow::Spec spec;
+    spec.kind = NotebookRow::Kind::Page;
+    spec.label = fileNameUtf8(file);
+    spec.tooltip = absoluteUtf8(file);
+    spec.indent = indent;
+    spec.pageGlyph = "text-x-generic-symbolic";
 
-    GtkWidget* rowBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_set_margin_start(rowBox, 8 + indent);
-    gtk_widget_set_margin_end(rowBox, 8);
-    gtk_widget_set_margin_top(rowBox, 3);
-    gtk_widget_set_margin_bottom(rowBox, 3);
-
-    GtkWidget* label = gtk_label_new(fileNameUtf8(file).c_str());
-    gtk_label_set_xalign(GTK_LABEL(label), 0.0F);
-    gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
-    gtk_widget_set_hexpand(label, true);
-    gtk_box_append(GTK_BOX(rowBox), label);
-    gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), rowBox);
-    gtk_widget_set_tooltip_text(row, absoluteUtf8(file).c_str());
-
-    g_object_set_data_full(G_OBJECT(row), kLwPath, g_strdup(absoluteUtf8(file).c_str()), g_free);
-    g_object_set_data(G_OBJECT(row), kLwKind, GINT_TO_POINTER(kRowKindPage));
-    return row;
+    NotebookRow::Widgets widgets = NotebookRow::create(spec);
+    g_object_set_data_full(G_OBJECT(widgets.row), kLwPath, g_strdup(absoluteUtf8(file).c_str()), g_free);
+    g_object_set_data(G_OBJECT(widgets.row), kLwKind, GINT_TO_POINTER(kRowKindPage));
+    return widgets.row;
 }
 
-auto SidebarNotebook::createColorDot(ColorU8 color, int diameter) -> GtkWidget* {
+auto SidebarNotebook::registerDotClass(ColorU8 color, int diameter) -> std::string {
     const ColorU8 rendered = NotebookColors::adjustForTheme(color, this->sidebarBackground, this->darkTheme);
     const std::string cssColor = NotebookColors::colorToCss(rendered);
     const std::string cssClass = "lw-dot-" + cssColor.substr(1) + "-" + std::to_string(diameter);
 
-    GtkWidget* dot = gtk_image_new();
-    gtk_widget_set_size_request(dot, diameter, diameter);
-    gtk_widget_set_valign(dot, GTK_ALIGN_CENTER);
-    gtk_widget_set_halign(dot, GTK_ALIGN_CENTER);
-    this->ensureDotCssClass(cssClass, rendered, diameter, dot);
-    return dot;
-}
-
-void SidebarNotebook::ensureDotCssClass(const std::string& cssClass, ColorU8 renderedColor, int diameter,
-                                        GtkWidget* dot) {
     if (this->dotCssClasses.count(cssClass) == 0) {
-        const std::string css = "." + cssClass + " { background-color: " + NotebookColors::colorToCss(renderedColor) +
+        const std::string css = ".lw-notebook ." + cssClass + " { background-color: " + cssColor +
                                 "; border-radius: 50%; min-width: " + std::to_string(diameter) +
-                                "px; min-height: " + std::to_string(diameter) + "px; }";
+                                "px; min-height: " + std::to_string(diameter) + "px; }\n";
         GtkCssProvider* provider = gtk_css_provider_new();
         GError* error = nullptr;
         gtk_css_provider_load_from_data(provider, css.c_str(), -1, &error);
         if (error) {
-            g_warning("XOPP-COLORS: cannot load dot CSS \"%s\": %s", css.c_str(), error->message);
+            g_warning("XOPP-COLORS: cannot load dot CSS: %s", error->message);
             g_error_free(error);
-        } else {
-            GdkScreen* screen = gdk_screen_get_default();
-            if (screen) {
-                gtk_style_context_add_provider_for_screen(screen, GTK_STYLE_PROVIDER(provider),
-                                                          GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-            } else {
-                gtk_style_context_add_provider(gtk_widget_get_style_context(dot), GTK_STYLE_PROVIDER(provider),
-                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-            }
         }
-        g_object_unref(provider);
+        this->dotProviders[cssClass] = provider;
         this->dotCssClasses.insert(cssClass);
     }
+    return cssClass;
+}
+
+auto SidebarNotebook::createColorDot(ColorU8 color, int diameter) -> GtkWidget* {
+    GtkWidget* dot = gtk_image_new();
+    gtk_widget_set_size_request(dot, diameter, diameter);
+    gtk_widget_set_valign(dot, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(dot, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(dot, "lw-dot");
+    gtk_widget_add_css_class(dot, this->registerDotClass(color, diameter).c_str());
+    return dot;
+}
+
+void SidebarNotebook::applyDotProvider(GtkWidget* dot, const std::string& cssClass) {
+    if (!dot) {
+        return;
+    }
+    const auto it = this->dotProviders.find(cssClass);
+    if (it != this->dotProviders.end()) {
+        gtk_style_context_add_provider(gtk_widget_get_style_context(dot), GTK_STYLE_PROVIDER(it->second),
+                                       GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+}
+
+void SidebarNotebook::applyDotClass(GtkWidget* dot, ColorU8 color, int diameter) {
+    if (!dot) {
+        return;
+    }
+    auto* previous = static_cast<char*>(g_object_get_data(G_OBJECT(dot), kLwCurrentDotClass));
+    if (previous) {
+        gtk_widget_remove_css_class(dot, previous);
+    }
+    const std::string cssClass = this->registerDotClass(color, diameter);
     gtk_widget_add_css_class(dot, cssClass.c_str());
+    this->applyDotProvider(dot, cssClass);
+    g_object_set_data_full(G_OBJECT(dot), kLwCurrentDotClass, g_strdup(cssClass.c_str()), g_free);
+}
+
+void SidebarNotebook::attachThemeProvider(GtkWidget* widget) {
+    if (!widget) {
+        return;
+    }
+    gtk_style_context_add_provider(gtk_widget_get_style_context(widget), GTK_STYLE_PROVIDER(this->themeProvider),
+                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    if (GTK_IS_CONTAINER(widget)) {
+        GList* children = gtk_container_get_children(GTK_CONTAINER(widget));
+        for (GList* child = children; child; child = child->next) {
+            this->attachThemeProvider(GTK_WIDGET(child->data));
+        }
+        g_list_free(children);
+    }
 }
 
 auto SidebarNotebook::folderRelativeKey(const fs::path& folder) const -> std::string {
     return NotebookColors::normalizeRelativePath(this->workspaceRoot, folder);
 }
 
+void SidebarNotebook::updateThemeColors() {
+    this->darkTheme = (this->control->getWindow() != nullptr) && this->control->getWindow()->isDarkTheme();
+
+    GdkRGBA background{0.96, 0.96, 0.96, 1.0};
+    GtkStyleContext* context = gtk_widget_get_style_context(this->listBox);
+    gtk_style_context_get_background_color(context, GTK_STATE_FLAG_NORMAL, &background);
+    if (background.alpha < 0.5) {
+        background = this->darkTheme ? GdkRGBA{0.11, 0.11, 0.11, 1.0} : GdkRGBA{0.96, 0.96, 0.96, 1.0};
+    }
+    const auto toByte = [](double value) -> uint8_t {
+        return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0, 1.0) * 255.0));
+    };
+    this->sidebarBackground = ColorU8(toByte(background.red), toByte(background.green), toByte(background.blue));
+
+    if (this->darkTheme != this->cssDarkBuilt) {
+        this->rebuildThemeCss(this->darkTheme);
+    }
+
+    g_message("XOPP-COLORS: theme=%s sidebarBackground=%s (style alpha=%.2f)",
+              this->darkTheme ? "dark" : "light", NotebookColors::colorToHex(this->sidebarBackground).c_str(),
+              background.alpha);
+}
+
+void SidebarNotebook::updateHeaderAndFooter() {
+    const std::string rootName = this->workspaceRoot.filename().empty() ? absoluteUtf8(this->workspaceRoot)
+                                                                       : fileNameUtf8(this->workspaceRoot);
+    gtk_label_set_text(GTK_LABEL(this->headerLabel), rootName.c_str());
+    gtk_widget_set_tooltip_text(this->headerLabel, absoluteUtf8(this->workspaceRoot).c_str());
+    gtk_widget_set_tooltip_text(this->header, absoluteUtf8(this->workspaceRoot).c_str());
+
+    std::vector<ColorU8> rootColor = this->colors->resolveSiblingGroup({std::string(".")});
+    if (!rootColor.empty()) {
+        this->applyDotClass(this->headerDot, rootColor.front(), 10);
+    }
+
+    GtkWidget* image = gtk_button_get_image(GTK_BUTTON(this->headerCollapseButton));
+    if (image) {
+        gtk_image_set_from_icon_name(GTK_IMAGE(image), this->treeCollapsed ? "pan-end-symbolic" : "pan-down-symbolic",
+                                     GTK_ICON_SIZE_MENU);
+    }
+
+    const std::string count = plural(this->folderCount, "folder", "folders") + " · " +
+                              plural(this->pageCount, "page", "pages");
+    gtk_label_set_text(GTK_LABEL(this->itemCountLabel), count.c_str());
+}
+
 void SidebarNotebook::applyExpansionState() {
     for (const auto& [key, folder]: this->folderWidgets) {
         const bool expanded = this->expandedFolders.count(key) > 0;
         gtk_revealer_set_reveal_child(GTK_REVEALER(folder.revealer), expanded);
-        gtk_image_set_from_icon_name(GTK_IMAGE(folder.chevron),
-                                     expanded ? "pan-down-symbolic" : "pan-end-symbolic", GTK_ICON_SIZE_MENU);
+        if (folder.chevron) {
+            gtk_image_set_from_icon_name(GTK_IMAGE(folder.chevron),
+                                         expanded ? "pan-down-symbolic" : "pan-end-symbolic", GTK_ICON_SIZE_MENU);
+        }
     }
 }
 
 void SidebarNotebook::setTreeVisible(bool visible) {
+    gtk_widget_set_visible(this->header, visible);
     gtk_widget_set_visible(this->hint, !visible);
     gtk_widget_set_visible(this->scroll, visible);
-    gtk_widget_set_visible(this->bottomBar, visible);
+    gtk_widget_set_visible(this->footer, visible);
+    if (visible) {
+        gtk_widget_set_visible(this->content, !this->treeCollapsed);
+    }
+    gtk_widget_set_visible(this->headingSection, false);  // P3 owns it
+}
+
+void SidebarNotebook::setTreeCollapsed(bool collapsed) {
+    this->treeCollapsed = collapsed;
+    gtk_widget_set_visible(this->content, !collapsed);
+    GtkWidget* image = gtk_button_get_image(GTK_BUTTON(this->headerCollapseButton));
+    if (image) {
+        gtk_image_set_from_icon_name(GTK_IMAGE(image), collapsed ? "pan-end-symbolic" : "pan-down-symbolic",
+                                     GTK_ICON_SIZE_MENU);
+    }
+    gtk_widget_set_tooltip_text(this->headerCollapseButton,
+                                collapsed ? _("Expand notebook tree") : _("Collapse notebook tree"));
 }
 
 void SidebarNotebook::updateCurrentRow() {
@@ -543,6 +761,28 @@ void SidebarNotebook::updateCurrentRow() {
     gtk_list_box_select_row(GTK_LIST_BOX(list), GTK_LIST_BOX_ROW(it->second));
     this->selectedRow = it->second;
     g_message("XOPP-NOTEBOOK: highlighted current page \"%s\"", key.c_str());
+}
+
+void SidebarNotebook::toggleFolderRow(GtkWidget* row) {
+    GtkWidget* revealer = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), kLwRevealer));
+    GtkWidget* chevron = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-chevron"));
+    const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+    if (!revealer || !chevron || !path) {
+        return;
+    }
+
+    const bool expanded = gtk_revealer_get_reveal_child(GTK_REVEALER(revealer));
+    gtk_revealer_set_transition_duration(GTK_REVEALER(revealer), expanded ? kCollapseDurationMs : kExpandDurationMs);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(revealer), !expanded);
+    gtk_image_set_from_icon_name(GTK_IMAGE(chevron), !expanded ? "pan-down-symbolic" : "pan-end-symbolic",
+                                 GTK_ICON_SIZE_MENU);
+
+    const std::string key = pathKey(fs::path(xoj::util::utf8(std::string(path))));
+    if (expanded) {
+        this->expandedFolders.erase(key);
+    } else {
+        this->expandedFolders.insert(key);
+    }
 }
 
 void SidebarNotebook::showFolderMenu(GtkWidget* row, GdkEventButton* event) {
@@ -590,16 +830,53 @@ void SidebarNotebook::resetColorFor(const fs::path& folder) {
     this->rebuild();
 }
 
-gboolean SidebarNotebook::onFolderButtonPress(GtkWidget* widget, GdkEventButton* event, SidebarNotebook* self) {
-    if (event->type != GDK_BUTTON_PRESS || event->button != 3) {
+void SidebarNotebook::openPage(const fs::path& path) {
+    // forceOpen=false keeps the native "save changes" confirmation flow (02 §4).
+    this->control->openFile(path, [](bool) {}, 0, false);
+}
+
+auto SidebarNotebook::listSubdirectories(const fs::path& dir) -> std::vector<fs::path> {
+    return listDirectory(dir, true);
+}
+
+auto SidebarNotebook::listXoppFiles(const fs::path& dir) -> std::vector<fs::path> {
+    return listDirectory(dir, false);
+}
+
+gboolean SidebarNotebook::onRowButtonPress(GtkWidget* row, GdkEventButton* event, SidebarNotebook* self) {
+    if (event->type != GDK_BUTTON_PRESS) {
         return FALSE;
     }
-    GtkWidget* row = gtk_widget_get_ancestor(widget, GTK_TYPE_LIST_BOX_ROW);
-    if (!row) {
-        return FALSE;
+    const int kind = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), kLwKind));
+    if (kind != kRowKindFolder) {
+        return FALSE;  // no context menu on page rows
     }
-    self->showFolderMenu(row, event);
-    return TRUE;
+    if (event->button == 3) {
+        self->showFolderMenu(row, event);
+        return TRUE;
+    }
+    if (event->button == 1) {
+        self->toggleFolderRow(row);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+void SidebarNotebook::onRowActivated(GtkListBox*, GtkListBoxRow* row, SidebarNotebook* self) {
+    const int kind = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), kLwKind));
+    if (kind != kRowKindPage) {
+        return;
+    }
+    const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+    if (path) {
+        self->openPage(fs::path(xoj::util::utf8(std::string(path))));
+    }
+}
+
+void SidebarNotebook::onRefreshClicked(GtkButton*, SidebarNotebook* self) { self->rebuild(); }
+
+void SidebarNotebook::onHeaderCollapseClicked(GtkButton*, SidebarNotebook* self) {
+    self->setTreeCollapsed(!self->treeCollapsed);
 }
 
 void SidebarNotebook::onChangeColorActivated(GtkMenuItem* item, SidebarNotebook* self) {
@@ -619,6 +896,25 @@ void SidebarNotebook::onChangeColorActivated(GtkMenuItem* item, SidebarNotebook*
     self->changeColorFor(fs::path(xoj::util::utf8(std::string(path))), Util::GdkRGBA_to_rgb(rgba));
 }
 
+gboolean SidebarNotebook::selfTestTick(gpointer data) {
+    auto* self = static_cast<SidebarNotebook*>(data);
+    self->runSelfTest();
+    return G_SOURCE_REMOVE;
+}
+
+void SidebarNotebook::runSelfTest() {
+    // P2.7 scaffold: tab switching for the "other sidebar tabs are unchanged" screenshot.
+    // P3 extends this with PASS/FAIL interaction cases.
+    if (this->selfTestMode == "othertab") {
+        if (this->control->getSidebar()) {
+            this->control->getSidebar()->setSelectedTab(2);  // Page Preview tab
+            g_message("XOPP-SELFTEST: switched sidebar to tab 2 (Page Preview)");
+        }
+        return;
+    }
+    g_message("XOPP-SELFTEST: unknown mode \"%s\"", this->selfTestMode.c_str());
+}
+
 void SidebarNotebook::onResetColorActivated(GtkMenuItem* item, SidebarNotebook* self) {
     GtkWidget* row = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(item), "lw-row"));
     if (!row) {
@@ -629,56 +925,3 @@ void SidebarNotebook::onResetColorActivated(GtkMenuItem* item, SidebarNotebook* 
         self->resetColorFor(fs::path(xoj::util::utf8(std::string(path))));
     }
 }
-
-void SidebarNotebook::openPage(const fs::path& path) {
-    // forceOpen=false keeps the native "save changes" confirmation flow (02 §4).
-    this->control->openFile(path, [](bool) {}, 0, false);
-}
-
-auto SidebarNotebook::listSubdirectories(const fs::path& dir) -> std::vector<fs::path> {
-    return listDirectory(dir, true);
-}
-
-auto SidebarNotebook::listXoppFiles(const fs::path& dir) -> std::vector<fs::path> {
-    return listDirectory(dir, false);
-}
-
-void SidebarNotebook::onFolderClicked(GtkButton* button, SidebarNotebook* self) {
-    GtkWidget* row = gtk_widget_get_ancestor(GTK_WIDGET(button), GTK_TYPE_LIST_BOX_ROW);
-    if (!row) {
-        return;
-    }
-
-    GtkWidget* revealer = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), kLwRevealer));
-    GtkWidget* chevron = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), kLwChevron));
-    const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
-    if (!revealer || !chevron || !path) {
-        return;
-    }
-
-    const bool expanded = gtk_revealer_get_reveal_child(GTK_REVEALER(revealer));
-    gtk_revealer_set_transition_duration(GTK_REVEALER(revealer), expanded ? kCollapseDurationMs : kExpandDurationMs);
-    gtk_revealer_set_reveal_child(GTK_REVEALER(revealer), !expanded);
-    gtk_image_set_from_icon_name(GTK_IMAGE(chevron), !expanded ? "pan-down-symbolic" : "pan-end-symbolic",
-                                 GTK_ICON_SIZE_MENU);
-
-    const std::string key = pathKey(fs::path(xoj::util::utf8(std::string(path))));
-    if (expanded) {
-        self->expandedFolders.erase(key);
-    } else {
-        self->expandedFolders.insert(key);
-    }
-}
-
-void SidebarNotebook::onRowActivated(GtkListBox*, GtkListBoxRow* row, SidebarNotebook* self) {
-    const int kind = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), kLwKind));
-    if (kind != kRowKindPage) {
-        return;
-    }
-    const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
-    if (path) {
-        self->openPage(fs::path(xoj::util::utf8(std::string(path))));
-    }
-}
-
-void SidebarNotebook::onRefreshClicked(GtkButton*, SidebarNotebook* self) { self->rebuild(); }

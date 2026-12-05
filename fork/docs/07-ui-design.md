@@ -46,20 +46,36 @@
 **为什么不用颜色区分层级**:① 色弱用户可用;② 一棵树里同时出现 6 种颜色的标题会非常吵;
 ③ 颜色应该留给**唯一需要强表达的东西**——当前选中项。
 
-### 1.4 侧栏配色(语义 token)
+### 1.4 侧栏配色(语义 token,2026-12-05 P2.7 实装值)
 
-跟随应用亮/暗主题,CSS 变量形式注入:
+跟随应用亮/暗主题,以字面值写入 CSS(provider 只挂在我们的 widget 上,选择器全部以 `.lw-notebook` 开头):
 
 | token | 亮色 | 暗色 | 用途 |
 |---|---|---|---|
 | `--lw-fg` | `#1F2328` | `#E6EDF3` | 主文字 |
-| `--lw-fg-dim` | 61% 不透明度 | 同 | 次级文字 |
-| `--lw-accent` | `#1F6FEB` | `#58A6FF` | 选中条、键盘焦点 |
-| `--lw-hover` | `rgba(31,111,235,.08)` | `rgba(88,166,255,.10)` | 悬停底色 |
+| `--lw-fg-dim` | `rgba(31,35,40,.61)` | `rgba(230,237,243,.61)` | 次级文字 / 图标 |
+| `--lw-accent` | `#1F6FEB` | `#58A6FF` | 选中条、焦点环 |
+| `--lw-hover` | `rgba(0,0,0,.05)` | `rgba(255,255,255,.06)` | 行悬停底色 |
 | `--lw-selected` | `rgba(31,111,235,.14)` | `rgba(88,166,255,.18)` | 选中底色 |
-| `--lw-line` | `rgba(0,0,0,.08)` | `rgba(255,255,255,.10)` | 分隔线 |
-| `--lw-radius` | `6px` | 同 | 行圆角 |
-| `--lw-row-h` | `28px` | 同 | 行高 |
+| `--lw-line` | `rgba(0,0,0,.08)` | `rgba(255,255,255,.10)` | header 下边线、heading 分隔线 |
+| `--lw-radius` | `7px` | 同 | 行卡片圆角(含左侧强调条两角) |
+| `--lw-row-h` | `30px` | 同 | 行 header 高度 |
+| `--lw-header-h` | `30px` | 同 | 顶栏(根目录名 + 色点 + 折叠 chevron) |
+| `--lw-footer-h` | `32px` | 同 | 底栏(刷新 + item count) |
+| `--lw-indent` | `0 / 14 / 28px` | 同 | notebook / section / page 缩进(page 一律 28) |
+| `--lw-font-folder` | `13px / 600` | 同 | 文件夹标签 |
+| `--lw-font-page` | `13px / 500` | 同 | 页面标签 |
+| `--lw-font-meta` | `11px / 400, opacity .6` | 同 | footer 计数、section 标题 |
+| 图标尺寸 | chevron `12px` / notebook dot `10px` / section dot `8px` / page glyph `14px` | 同 | 行内 leading 图标 |
+
+实现细节(视觉决策,规格未覆盖):
+- 选中行 = `.lw-row-header` 的 `background-color: --lw-selected` + `border-left: 3px solid --lw-accent`;
+  为保持内容始终落在 8 px gutter 上,header 使用 `border-left 3px + padding-left 5px`(base)+ 缩进类叠加。
+- page glyph 用 stock `text-x-generic-symbolic`;header 根目录点用 `NotebookColors` 对 key `.` 的派生色,不另造调色板。
+- 行卡片背景画在 `.lw-row-header` 上(不是 `GtkListBoxRow`),因为展开的 folder 行内含子树,不能整块高亮。
+- 过渡: hover `120ms ease-out`,selected `160ms ease-out`(GTK3 解析器不支持 `cubic-bezier()` 写法,降级为 ease-out)。
+- 主题 CSS 为每个我们创建的 widget 各自 `gtk_style_context_add_provider`(GTK3 的 per-widget provider 不会继承给子 widget),
+  **从未** 加到 screen;所有选择器前缀 `.lw-notebook`。四个旧标签页实测截图不变(`P2.7-other-tabs.png`)。
 
 强调色 `#1F6FEB` 是刻意选的:**比 Xournal++ 默认蓝色更沉**,不会和工具栏的图标色打架。
 

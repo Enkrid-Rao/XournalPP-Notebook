@@ -4,6 +4,43 @@
 
 ---
 
+## 2026-12-05 — **P2.7 通过:行卡片系统**
+
+### 完成内容
+- 新文件 `NotebookRow.{h,cpp}`:notebook/section/page/heading 全部走**同一个 row factory**;
+  行 = `GtkListBoxRow` → vbox → `.lw-row-header`(30 px 卡片)+ (仅 folder)revealer/childList。
+- `SidebarNotebook`:header 30 px(根目录派生色点 + basename + 折叠 chevron + hairline)、footer 32 px
+  (16 px refresh + `N folders · M pages`)、卡片 CSS(radius 7 / hover / selected 3 px accent bar / expanded chevron)、
+  14 px `text-x-generic-symbolic` page glyph;缩进 0/14/28。
+- CSS 作用域:所有 selector 前缀 `.lw-notebook`;provider 逐个挂到**我们自己的 widget** context
+  (GTK3 per-widget provider 不会继承,故每个自建 widget 都挂;从未 `add_provider_for_screen`),旧 4 个 tab 截图不变。
+- 自检脚手架:`XOPP_NOTEBOOK_SELFTEST=othertab` 切换 Page Preview 标签用于截图;P3 扩展为 PASS/FAIL 全用例。
+
+### 验证
+| 项 | 结果 |
+|---|---|
+| 构建 | configure RC=0(新增 factory .cpp);build 5/5 → 4/4 RC=0;install RC=0 |
+| 亮色 | `P2.7-after-light.png` |
+| 暗色 | `P2.7-after-dark.png`;sidebar bg `#1C1C1C`;色点 contrast 3.18–13.70 |
+| 其他 tab | `P2.7-other-tabs.png`(Page Preview 原样) |
+| 300+ 行 | 320 页 + current 启动后 ~0.5 s 出树;footer `2 folders · 321 pages`;截图 `P2.7-300rows.png` |
+| 长名省略 | 长文件夹名显示 `…`(light/dark 均有) |
+| 选中态 | 像素采样:3 px accent bar(`#1F6FEB`)+ selected tint + 7 px radius,无原生蓝 |
+| 行高/基线 | header `min-height:30px`;chevron 12 / dot 10/8 / glyph 14,全部 `valign=CENTER` |
+| 悬停 | CSS 120 ms 已实现;本机前台锁导致鼠标注入不可靠,**截图未捕获 → HUMAN** |
+| 150% DPI | `GDK_SCALE=1.5/2.0` 在 Windows GTK3 后端被忽略(bounds 仍 1280×1560);布局全 DIP,**真 150% 需人工** |
+
+### 规格未覆盖的视觉决策
+- page glyph 用 stock `text-x-generic-symbolic`;header 根目录点用 `NotebookColors` 对 key `.` 的派生色。
+- 选中卡片画在 `.lw-row-header` 而非 `GtkListBoxRow`(展开行内含子树,不能整块高亮);
+  为保 8 px gutter 用 `border-left 3px + padding-left 5px` 组合。
+- 过渡曲线:GTK3 CSS 解析器对 `cubic-bezier()` 支持有限,selected 也用 `ease-out`。
+
+### 下一个卡点
+P3:页内标题 26/20/15 → H1/H2/H3 + `scrollAbs` 跳转 + DocumentListener 刷新 + 完整 selftest。
+
+---
+
 ## 2026-12-05 — **P2.5 通过:哈希派生色 + 手动覆盖 + 色点**
 
 ### 完成内容
@@ -204,6 +241,7 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 - [x] P1.5:调试探针 — 实测 `scrollAbs` 坐标语义(结论见 04,日志 `build/evidence/P1.5-scrollabs.log`)
 - [x] P2:文件树(笔记本/分区/页面)+ 双击打开 + 当前文件高亮(截图 `build/evidence/P2-notebook-tree.png`;交互待人工复核)
 - [x] P2.5:自动配色(笔记本/分区色点、哈希派生 + INI 仅存手动覆盖、手动改色)(截图 `P2.5-colors.png`;右键对话框待人工)
+- [x] P2.7:行卡片系统(header/footer、卡片、选中覆盖、暗色、长名省略)(截图 `P2.7-*.png`;hover/150% 需人工)
 - [ ] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新
 - [ ] P4:H1/H2/H3 一键设字号的动作(工具栏/菜单)
 - [ ] P5:精修(图标、缩进、CSS、搜索框、展开状态记忆)
