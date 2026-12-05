@@ -4,6 +4,33 @@
 
 ---
 
+## 2026-12-05 — **P1.5 通过:scrollAbs 实测**
+
+### 结论(已写入 04,关闭待验证 #1)
+| 问题 | 答案 |
+|---|---|
+| Q1 原点 | y 是**文档布局顶部**起的绝对像素(不是当前页顶部,也不是相对滚动) |
+| Q2 公式 | `scrollAbs(x0, pageView(page)->getY() + text->getY() * zoom)`;实际值再夹到 `[0, upper − pageSize]` |
+| Q3 当前页 | scrollAbs 本身只设滚动条;但会经 value-changed → `updateVisibility()` 间接改当前页,取「可见面积最大页」,**不保证等于目标页** |
+
+### 怎么测的
+临时探针(调试按钮 + 自动一次性)放在 `SidebarNotebook` 内;4 页 612×792 测试 `.xopp`(每页 y=60/300/700 文字),
+zoom=1.0 与 1.5 各测一轮。日志 `build/evidence/P1.5-scrollabs.log`。
+- zoom1:页视图 y=`10/817/1624/2431`;文本目标 877/1117/1517,actual 全等,`screenOffset=0`
+- zoom1.5:页视图 y=`10/1213/2416/3619`;文本目标 1303/1663/2263,actual 全等,`screenOffset=0`
+- 越界目标 5817 → actual **3438 = upper 4817 − pageSize 1379**
+- page1 的 y=300 → `current=2`(下一页可见面积更大);回到 0 后 `current=0`
+
+### 文档更新
+- `04`:滚动/跳转表改为 ✅;新增「P1.5 实测」节;待验证 #1 标记已验证,写公式 + `file:line`。
+- `02`:P3 跳转代码改为实测公式;风险表 scrollAbs 行改为已验证;补两条约束(越界夹取、当前页副作用)。
+- 调试代码已删除;`build.sh` 4/4 RC=0、`install.sh` RC=0;二进制回到 P1 大小 126,891,572 B。
+
+### 下一个卡点
+P2:文件树(`GtkListBox` + `GtkRevealer`,三级、双击打开、当前行高亮、刷新按钮)。
+
+---
+
 ## 2026-12-05 — **P1 通过**
 
 ### 做了什么
@@ -105,7 +132,7 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 
 - [x] P0:原版编译通过、安装布局可启动
 - [x] P1:`SidebarNotebook` 空标签出现在侧栏(截图 `build/evidence/P1-notebook-tab.png`)
-- [ ] P1.5:调试按钮 — 实测 `scrollAbs` 坐标语义
+- [x] P1.5:调试探针 — 实测 `scrollAbs` 坐标语义(结论见 04,日志 `build/evidence/P1.5-scrollabs.log`)
 - [ ] P2:文件树(笔记本/分区/页面)+ 双击打开 + 当前文件高亮
 - [ ] P2.5:自动配色(笔记本/分区色点、哈希派生 + INI 仅存手动覆盖、手动改色)
 - [ ] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新

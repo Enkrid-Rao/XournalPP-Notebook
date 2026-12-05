@@ -192,16 +192,20 @@ std::sort(headings.begin(), headings.end(),
 ### 跳转
 
 ```cpp
-control->getDocument()->lock();
-control->setCurrentPage(pageNo);                    // 或控件层等价调用
-control->getDocument()->unlock();
-control->getWindow()->getLayout()->scrollAbs(x, t->getY());
+auto* xournal = control->getWindow()->getXournal();
+auto* layout = xournal->getLayout();
+XojPageView* view = xournal->getViewFor(pageNo);
+const double x = layout->getVisibleRect().x;   // 保持横向不动
+layout->scrollAbs(x, view->getY() + t->getY() * xournal->getZoom());
 ```
 
 `scrollAbs(double, double)` 与 Lua 的 `app.scrollToPos(x, y, false)` 是同一个函数(`Layout.h:61`)。
 
-> ⚠️ **未验证点**:`scrollAbs` 的坐标原点与是否包含页面在滚动区中的偏移。P1 阶段加一个调试按钮,打印
-> `scrollAbs` 之后实际可见的第一页/偏移,用第一页作为基准做一次校正即可。
+> ✅ **P1.5 已实测(见 04「滚动/跳转 → P1.5 实测」)**:y 是文档布局顶部起的绝对像素,
+> 目标页内的 `Text::getY()` 必须先乘 zoom、再加该页视图的 `getY()`。
+> 两个约束:① 目标接近文档末尾时会被 GtkAdjustment 夹到 `upper − pageSize`,无法精确到顶;
+> ② `scrollAbs` 会按「可见面积最大页」间接改当前页 —— 目标页标题靠下时 current 可能变成下一页;
+> P3 若要求「当前页仍是目标页」,需要在跳转后另行保持/恢复页码(API 待 P3 确认,不要凭空发明)。
 
 ### 实时刷新
 
@@ -308,7 +312,7 @@ file(GLOB_RECURSE xournalpp_sources *.cpp *.h)
 
 | 风险 | 影响 | 处置 |
 |---|---|---|
-| `scrollAbs` 坐标偏移语义 | 跳转位置不准 | P1 加调试输出实测校正 |
+| `scrollAbs` 坐标偏移语义 | 跳转位置不准 | ✅ P1.5 已实测:P3 用 `view->getY() + textY*zoom`,见 04;注意越界夹取与当前页副作用 |
 | 字号判定误伤正文 | 目录里混入正文 | 三档精确匹配 + 长度/单行过滤;后续可加"前缀标记"作可选加固 |
 | 打开新文件时未保存确认 | 数据丢失 | `Control::openFile` 传 `forceOpen=false`,沿用原生确认流程 |
 | 新增 `.cpp` 后没重跑 configure | 新标签不出现/链接报错,误判为代码 bug | 固定流程 configure → build;文档已标注(GLOB 非 CONFIGURE_DEPENDS) |

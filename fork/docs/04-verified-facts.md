@@ -39,7 +39,28 @@
 | `Layout::scrollAbs(double x, double y)` / `scrollRelative` | `Layout.h:55, 61` |
 | Lua `app.scrollToPos` 的 `relative` **默认为 true**(与 `scrollToPage` 相反) | `applib_scrollToPos` |
 | `applib_scrollToPos(x,y,false)` → `layout->scrollAbs(x,y)`,与我们要走的路径同一个函数 | 同上 |
-| ⚠️ `scrollAbs` 的坐标原点、是否包含页面偏移 —— **未验证**,P1 加调试输出实测 | — |
+| ✅ `scrollAbs` 的 y 是**文档布局顶部起的绝对像素**(含页间距/上方页高),不是页内坐标;精确公式见下节 P1.5 | `Layout.cpp:382-389`;实测 2026-12-05 |
+
+### P1.5 实测:`scrollAbs` 语义(2026-12-05,已关闭待验证 #1)
+
+> 调试代码已删除;原始日志 `build/evidence/P1.5-scrollabs.log`。
+> 测法:临时探针在 `SidebarNotebook` 内,用 4 页 612×792、每页含 y=60/300/700 文字的测试 `.xopp`,
+> 在 zoom=1.0 与 1.5 下打印 `getVisibleRect()` / 各页视图坐标 / GtkAdjustment,再对多个目标调用 `scrollAbs`。
+
+| 问题 | 结论 |
+|---|---|
+| Q1:y 的原点 | **文档布局顶部**(整份文档的滚动内容坐标),不是当前页顶部,也不是「相对滚动区」。证据:zoom1 下当前页已是 3 时 `scrollAbs(x,0)` → `vis.y=0`、`current=0`;`scrollAbs(x,817)` → `vis.y=817`,而 page[1].viewY 正是 817 |
+| Q2:精确跳转公式 | `scrollAbs(x0, pageView(page)->getY() + text->getY() * zoom)`;实际值再被 GtkAdjustment 夹到 `[0, upper − pageSize]`。`pageView->getY()` 已是显示像素(含页间距、页上方总高度、上方页高);`zoom` = `XournalView::getZoom()`;`x0` 取当前水平调整量即可(不要跳横向) |
+| Q3:是否改当前页 | `scrollAbs` **本身只设滚动条**(`Layout.cpp:382-389`),但纵向 value-changed → `Layout::verticalScrollChanged` → `updateVisibility()` → `Control::firePageSelected(可见面积最大的页)`(`Layout.cpp:55-60,87-137`、`Control.cpp:562-566`),所以**会间接改当前页,且不保证等于目标页** |
+
+**公式出处**:`PageView.cpp:1126-1129`(`display = page * zoom`)、`PageView.cpp:1096-1100`(`viewX/viewY = dispX/dispY`)、`XournalView.cpp:645`(`getZoom`)、`Layout.cpp:382-389`(`scrollAbs`)。
+
+**实测数字**(zoom=1.0 / 1.5):
+- 页视图 y:zoom1 = `10, 817, 1624, 2431`;zoom1.5 = `10, 1213, 2416, 3619`(页高 792→1188,页间距恒 15)。
+- page1 文本 y=60/300/700 → zoom1 目标 `817+60=877`、`817+300=1117`、`817+700=1517`,实际值逐一相等,`screenOffset=0`;
+  zoom1.5 目标 `1213+90=1303`、`1213+450=1663`、`1213+1050=2263`,同样相等,`screenOffset=0`。
+- 越界:zoom1.5 目标 5817 → 实际 **3438 = upper 4817 − pageSize 1379**,即夹取规则。
+- 当前页副作用:zoom1 下目标 page1 的 y=300 时 `current=2` —— 视口内 page2 可见面积更大;回到 0 后 `current=0`。
 
 ## 打开文件
 
@@ -97,7 +118,7 @@
 
 | # | 问题 | 怎么验 | 影响 |
 |---|---|---|---|
-| 1 | `scrollAbs` 的坐标系与页面偏移 | P1 加调试按钮,打印滚动后可见页/偏移 | 跳转准不准 |
+| 1 | ✅ **已验证** `scrollAbs` 坐标系与跳转公式 | **2026-12-05 已关闭**:`y = pageView->getY() + textY*zoom`,y 从文档布局顶部起;见「滚动/跳转 → P1.5 实测」,`Layout.cpp:382-389` / `PageView.cpp:1126-1129` | 已关闭(P3 可直接按公式实现) |
 | 2 | 对**背景层**触发 `layer-rename` 是否改名成功 | GUI:选中 Background → 图层 → 重命名 | 旧插件的输入方案(已不关键) |
 | 3 | 中文图层名/标题往返是否完好 | 存盘→重开 | 编码 |
 | 4 | LuaGObject 能否从插件加载(自定义 GTK 面板) | 插件菜单「诊断:GTK 面板」 | 仅影响插件路线,已放弃 |
