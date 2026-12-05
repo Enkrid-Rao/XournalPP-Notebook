@@ -208,6 +208,7 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook .lw-label-h3 { font-weight: 500; color: " + std::string(fgH3) + "; }\n";
     css += ".lw-notebook .lw-chevron { color: " + std::string(dim) + "; }\n";
     css += ".lw-notebook .lw-page-glyph { color: " + std::string(dim) + "; }\n";
+    css += ".lw-notebook .lw-row-icon { color: " + std::string(dim) + "; }\n";
     css += ".lw-notebook .lw-dot { border-radius: 50%; }\n";
 
     css += ".lw-notebook .lw-heading-section { margin: 8px 6px 6px 6px; border-top: 1px solid " +
@@ -388,8 +389,7 @@ void SidebarNotebook::disableSidebar() {}
 
 void SidebarNotebook::layout() {}
 
-// TODO(P5): dedicated xopp-sidebar-notebook.svg, for now reuse the page-preview icon (06 R4 / 02 §3)
-auto SidebarNotebook::getIconName() -> std::string { return this->iconNameHelper.iconName("sidebar-page-preview"); }
+auto SidebarNotebook::getIconName() -> std::string { return this->iconNameHelper.iconName("sidebar-notebook"); }
 
 auto SidebarNotebook::getName() -> std::string { return _("Notebook"); }
 
@@ -576,6 +576,7 @@ auto SidebarNotebook::createFolderRow(const fs::path& dir, int level, ColorU8 co
     const int dotDiameter = level == 0 ? 10 : 8;
     spec.dotDiameter = dotDiameter;
     spec.dotClass = this->registerDotClass(color, dotDiameter);
+    spec.leadingIcon = this->iconNameHelper.iconName(level == 0 ? "sidebar-notebook" : "sidebar-section");
     spec.expanded = this->expandedFolders.count(pathKey(dir)) > 0;
 
     NotebookRow::Widgets widgets = NotebookRow::create(spec);

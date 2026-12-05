@@ -51,6 +51,19 @@
 **为什么不用颜色区分层级**:① 色弱用户可用;② 一棵树里同时出现 6 种颜色的标题会非常吵;
 ③ 颜色应该留给**唯一需要强表达的东西**——当前选中项。
 
+### 1.3b 图标(pages 5)
+
+| 位置 | 图标 | 尺寸 | 文件 |
+|---|---|---|---|
+| 侧栏 tab | `xopp-sidebar-notebook.svg` | 24 viewBox | `ui/icons{Color,Lucide}-{light,dark}/hicolor/scalable/actions/` 共 4 份 |
+| 笔记本行 | 同上 notebook 图标 | 16 px | 同上 |
+| 分区行 | `xopp-sidebar-section.svg` | 16 px | 同上,共 4 份(新增文件) |
+| 页面行 | stock `text-x-generic-symbolic` | 14 px | 无新增 |
+| 色点(仍保留) | CSS 圆点 | notebook 10 px / section 8 px | 同 P2.7 |
+
+亮色目录 SVG stroke `#1F2328`,暗色 `#E6EDF3`;24×24 viewBox、stroke-width 1.75、round cap/join。
+GTK icon theme 不解析 `currentColor`,所以颜色写死在每个目录的文件里。P5 的 8 个 SVG 是**新增文件**,
+不计入上游 edit baseline;上游文件新增/修改仍为 0。
 ### 1.4 侧栏配色(语义 token,2026-12-05 P2.7 实装值)
 
 跟随应用亮/暗主题,以字面值写入 CSS(provider 只挂在我们的 widget 上,选择器全部以 `.lw-notebook` 开头):
@@ -72,7 +85,7 @@
 | `--lw-font-folder` | `13px / 600` | 同 | 文件夹标签 |
 | `--lw-font-page` | `13px / 500` | 同 | 页面标签 |
 | `--lw-font-meta` | `11px / 400, opacity .6` | 同 | footer 计数、section 标题 |
-| 图标尺寸 | chevron `12px` / notebook dot `10px` / section dot `8px` / page glyph `14px` | 同 | 行内 leading 图标 |
+| 图标尺寸 | chevron `12px` / notebook dot `10px` / section dot `8px` / folder icon `16px` / page glyph `14px` | 同 | 行内 leading 图标 |
 
 实现细节(视觉决策,规格未覆盖):
 - 选中行 = `.lw-row-header` 的 `background-color: --lw-selected` + `border-left: 3px solid --lw-accent`;

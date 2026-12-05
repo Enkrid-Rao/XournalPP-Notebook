@@ -89,6 +89,15 @@ auto create(const Spec& spec) -> Widgets {
         gtk_box_append(GTK_BOX(widgets.header), widgets.dot);
     }
 
+    if (!spec.leadingIcon.empty()) {
+        widgets.icon = gtk_image_new_from_icon_name(spec.leadingIcon.c_str(), GTK_ICON_SIZE_MENU);
+        gtk_image_set_pixel_size(GTK_IMAGE(widgets.icon), 16);
+        gtk_widget_set_valign(widgets.icon, GTK_ALIGN_CENTER);
+        addCssClass(widgets.icon, "lw-row-icon");
+        g_object_set_data(G_OBJECT(widgets.row), "lw-icon", widgets.icon);
+        gtk_box_append(GTK_BOX(widgets.header), widgets.icon);
+    }
+
     if (!spec.pageGlyph.empty()) {
         widgets.glyph = gtk_image_new_from_icon_name(spec.pageGlyph.c_str(), GTK_ICON_SIZE_MENU);
         gtk_image_set_pixel_size(GTK_IMAGE(widgets.glyph), 14);

@@ -34,6 +34,7 @@ struct Spec {
     std::string dotClass;       // CSS class registered by SidebarNotebook; empty = no dot
     int dotDiameter = 0;
     std::string pageGlyph;      // stock icon name; empty = no glyph
+    std::string leadingIcon;    // themed 16 px folder/notebook icon; empty = no icon
     std::string meta;           // optional muted trailing text
 };
 
@@ -43,6 +44,7 @@ struct Widgets {
     GtkWidget* chevron = nullptr;
     GtkWidget* dot = nullptr;
     GtkWidget* glyph = nullptr;
+    GtkWidget* icon = nullptr;
     GtkWidget* label = nullptr;
     GtkWidget* revealer = nullptr;
     GtkWidget* childList = nullptr;
