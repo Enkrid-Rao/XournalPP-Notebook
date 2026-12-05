@@ -22,8 +22,15 @@
 ```bash
 C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts/configure.sh"
 C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts/build.sh"
+C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts/install.sh"
 C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts/run.sh"
 ```
+
+> ⚠️ **`install.sh` 不能省。** 直接跑 `build/xournalpp.exe` 会找不到 `share/xournalpp/ui/toolbar.ini`
+> 等资源,表现为「No Toolbars will be available」。必须 install 到 `install/` 再从那里启动。
+>
+> ⚠️ 新增 `.cpp` 后必须**重跑 `configure.sh`**:core 源码是 `file(GLOB_RECURSE)` 收集的,
+> 且没有 `CONFIGURE_DEPENDS`,只跑 `build.sh` 不会发现新文件。
 
 ## 代码改动的全部落点(目标)
 
@@ -44,6 +51,18 @@ C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts
 | `docs/03-build-environment.md` | MSYS2/UCRT64 安装与踩坑记录 |
 | `docs/04-verified-facts.md` | 已从源码确认的 API 事实 + 未验证清单 |
 | `docs/05-progress.md` | 进度日志、待办与下一个卡点 |
+| `docs/06-doc-audit.md` | 文档审计:断言验证 + 待决策项(R1 存储格式 / R2 控件选型) |
+| `docs/07-ui-design.md` | **颜色与 UI 规范**:层级视觉、配色 token、动效时长、GTK3 落地映射 |
+
+## 脚本
+
+| 脚本 | 用途 |
+|---|---|
+| `scripts/env.sh` | 设置 UCRT64 环境(`source` 用) |
+| `scripts/configure.sh` | CMake 配置(**新增源文件后必须重跑**) |
+| `scripts/build.sh` | 编译 |
+| `scripts/install.sh` | 安装到 `install/`(**运行前必需**) |
+| `scripts/run.sh` | 启动安装好的二进制 |
 
 ## Git
 
