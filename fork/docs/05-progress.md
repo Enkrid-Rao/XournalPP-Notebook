@@ -12,6 +12,54 @@
 
 ---
 
+---
+
+## 2026-12-05 — **P6 通过:row/children sibling + 可折叠标题大纲**
+
+### 提交
+- `2be6ca1` P6.1 row/children sibling split (fix selection bleed)
+- `P6.2`(本次)collapsible hierarchical heading outline
+
+### 完成内容
+- **P6.1**:行结构固定为 `GtkListBoxRow > vbox > [.lw-row-header, .lw-row-children]`;
+  children 不再是 header 的后代。选中/悬停只画 header;选中态改为显式 `.lw-selected`
+  (任何时刻仅一个 header 持有),GTK `row:selected` 仅用于键盘状态、背景透明。
+- **P6.2**:标题大纲按 y 构建父子栈树(父 = 最近的前一个严格更小 level;H1→H3 直接挂 H1,
+  不造 phantom H2);**缩进来自树深度** 28/42/56,badge 仍显示 1/2/3;
+  有子节点时 header 起点左移 18 px,12 px chevron 落在 gutter,badge/label 仍对齐 page text。
+  chevron 用独立 12 px GtkEventBox 消费 press/release(GTK3 无 capture controller),
+  click 不触发 jump;键盘 Left/Right 折叠/展开,Enter 仍跳转。
+  折叠状态 in-memory,key = 当前页内 heading y;换页/换文档清空,不落盘;新节点默认展开。
+  搜索仍只过滤文件树,不过滤标题区。
+  间距/动效按用户要求冻结:pitch 32、gutter 8、header 32、既有 hover/revealer 时长不变,无新增动画。
+
+### selftest 23/23 PASS(全部旧 19 项保持绿)
+新增:
+| case | 结果 |
+|---|---|
+| outline-nesting | PASS `y=80 level=1 depth=0 parentY=-1 | y=300 level=2 depth=1 parentY=80 | y=600 level=3 depth=2 parentY=300` |
+| outline-skipped-level | PASS `level=1 depth=0 | level=3 depth=1 parentY=80` |
+| heading-collapse | PASS `visibleBefore=3 visibleAfter=2 currentPage=1 h2Y=300`(chevron 真实合成点击) |
+| heading-chevron-noleak | PASS `currentPage=1 (expected 1, no jump)` |
+| selection-single-row | PASS `selectedBefore=1 afterCollapse=1 afterExpand=1` |
+| **RESULT** | **pass=23 fail=0** |
+
+### 证据
+`build/evidence/P6-outline-expanded.png`、`P6-outline-collapsed.png`、`P6-selected-single.png`、
+`P6.2-selftest.log`、`P6.1-selftest.log`。
+
+### 上游 baseline
+**P6 无新增上游 edit,也无新增文件**:仍是 `Sidebar.cpp +2` / `ActionDatabase.cpp +60` /
+`mainmenubar.xml +14`,其它上游 0。P6 只在我们的 `notebook/` 文件内实现。
+
+### 仍需 HUMAN
+- 真实鼠标点击 heading chevron 的手感(selftest 用 GDK 合成事件,事件盒已消费 press/release)。
+- 键盘 Left/Right/Enter 在真实焦点导航下的行为。
+- 跳转后折叠状态的视觉节奏;搜索时标题区不过滤的观感。
+- hover 手感与真实 150% DPI(延续 P5 的 HUMAN 项)。
+
+---
+
 ## 2026-12-05 — **P5 通过:图标 / 搜索 / 展开持久化 / 行距与 DPI**
 
 ### 提交(按逻辑拆分)

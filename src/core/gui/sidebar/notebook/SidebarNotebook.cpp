@@ -2,6 +2,7 @@
 
 #include <algorithm>     // for sort, replace
 #include <functional>    // for std::function
+#include <gtk/gtktestutils.h>  // for gtk_test_widget_click (selftest only)
 #include <cmath>         // for lround
 #include <system_error>  // for error_code
 #include <utility>       // for move
@@ -51,6 +52,8 @@ struct HeadingJump {
     double y = 0;
     size_t page = 0;
     int level = 0;
+    int depth = 0;
+    double parentY = -1;
 };
 
 /// Heading levels are size-only (07 §1.2): 26/20/15 pt, with the ranges from 02 §1.1.
@@ -208,6 +211,11 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook .lw-indent-28 { padding-left: 33px; }\n";
     css += ".lw-notebook .lw-indent-42 { padding-left: 47px; }\n";
     css += ".lw-notebook .lw-indent-56 { padding-left: 61px; }\n";
+    // Heading parent rows shift the header start left by 18px so the 12px chevron sits
+    // in the gutter and the badge/label stay on the page text column (28/42/56).
+    css += ".lw-notebook .lw-indent-10 { padding-left: 15px; }\n";
+    css += ".lw-notebook .lw-indent-24 { padding-left: 29px; }\n";
+    css += ".lw-notebook .lw-indent-38 { padding-left: 43px; }\n";
     css += ".lw-notebook .lw-label { font-size: 13px; color: " + std::string(fg) + "; }\n";
     css += ".lw-notebook .lw-label-folder { font-weight: 600; }\n";
     css += ".lw-notebook .lw-label-page { font-weight: 500; }\n";
@@ -217,6 +225,8 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook .lw-chevron { color: " + std::string(dim) + "; }\n";
     css += ".lw-notebook .lw-page-glyph { color: " + std::string(dim) + "; }\n";
     css += ".lw-notebook .lw-row-icon { color: " + std::string(dim) + "; }\n";
+    css += ".lw-notebook .lw-heading-chevron { min-width: 12px; min-height: 12px; padding: 0; margin: 0; "
+           "border-width: 0; background-color: transparent; }\n";
     css += ".lw-notebook .lw-dot { border-radius: 50%; }\n";
 
     css += ".lw-notebook .lw-heading-section { margin: 8px 6px 6px 6px; border-top: 1px solid " +
@@ -381,6 +391,7 @@ void SidebarNotebook::initUi() {
     gtk_widget_add_css_class(this->headingList, "lw-heading-list");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(this->headingList), GTK_SELECTION_SINGLE);
     g_signal_connect(this->headingList, "row-activated", G_CALLBACK(&SidebarNotebook::onRowActivated), this);
+    this->connectHeadingListKeys(this->headingList);
     this->headingEmpty = gtk_label_new(_("No headings on this page"));
     gtk_widget_add_css_class(this->headingEmpty, "lw-empty-heading");
     gtk_label_set_xalign(GTK_LABEL(this->headingEmpty), 0.0F);
@@ -763,6 +774,8 @@ auto SidebarNotebook::hasData() -> bool { return true; }
 auto SidebarNotebook::getWidget() -> GtkWidget* { return this->root; }
 
 void SidebarNotebook::documentChanged(DocumentChangeType type) {
+    this->headingExpanded.clear();
+    this->headingStatePage = static_cast<size_t>(-1);
     if (type == DOCUMENT_CHANGE_COMPLETE || type == DOCUMENT_CHANGE_CLEARED) {
         this->rebuild();
     }
@@ -1180,6 +1193,160 @@ void SidebarNotebook::updateCurrentRow() {
     g_message("XOPP-NOTEBOOK: highlighted current page \"%s\"", key.c_str());
 }
 
+void SidebarNotebook::setHeadingExpanded(GtkWidget* row, bool expanded) {
+    auto* heading = static_cast<HeadingJump*>(g_object_get_data(G_OBJECT(row), kLwHeading));
+    GtkWidget* revealer = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-heading-revealer"));
+    if (!heading || !revealer) {
+        return;
+    }
+    gtk_revealer_set_transition_duration(GTK_REVEALER(revealer), expanded ? kExpandDurationMs : kCollapseDurationMs);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(revealer), expanded);
+    if (GtkWidget* chevron = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-chevron"))) {
+        gtk_image_set_from_icon_name(GTK_IMAGE(chevron), expanded ? "pan-down-symbolic" : "pan-end-symbolic",
+                                     GTK_ICON_SIZE_MENU);
+    }
+    this->headingExpanded[heading->y] = expanded;
+}
+
+void SidebarNotebook::toggleHeadingRow(GtkWidget* row) {
+    GtkWidget* revealer = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-heading-revealer"));
+    if (!revealer) {
+        return;
+    }
+    this->setHeadingExpanded(row, !gtk_revealer_get_reveal_child(GTK_REVEALER(revealer)));
+}
+
+void SidebarNotebook::connectHeadingListKeys(GtkWidget* list) {
+    g_signal_connect(list, "key-press-event", G_CALLBACK(&SidebarNotebook::onHeadingKeyPress), this);
+}
+
+gboolean SidebarNotebook::onHeadingChevronPressed(GtkWidget* widget, GdkEventButton* event, SidebarNotebook* self) {
+    if (event->type != GDK_BUTTON_PRESS || event->button != 1) {
+        return FALSE;
+    }
+    GtkWidget* row = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(widget), "lw-heading-row"));
+    if (row) {
+        self->toggleHeadingRow(row);
+        g_message("XOPP-HEADINGS: chevron pressed (toggle only, no jump)");
+    }
+    return TRUE;  // consume press; also connect release below to suppress row activation
+}
+
+gboolean SidebarNotebook::onHeadingKeyPress(GtkWidget* list, GdkEventKey* event, SidebarNotebook* self) {
+    if (event->keyval != GDK_KEY_Left && event->keyval != GDK_KEY_Right) {
+        return FALSE;
+    }
+    GtkListBoxRow* row = gtk_list_box_get_selected_row(GTK_LIST_BOX(list));
+    if (!row) {
+        return FALSE;
+    }
+    GtkWidget* revealer = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-heading-revealer"));
+    if (!revealer) {
+        return FALSE;
+    }
+    const bool expanded = gtk_revealer_get_reveal_child(GTK_REVEALER(revealer));
+    if (event->keyval == GDK_KEY_Left && expanded) {
+        self->setHeadingExpanded(GTK_WIDGET(row), false);
+        return TRUE;
+    }
+    if (event->keyval == GDK_KEY_Right && !expanded) {
+        self->setHeadingExpanded(GTK_WIDGET(row), true);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+std::vector<SidebarNotebook::HeadingRowInfo> SidebarNotebook::collectHeadingRowInfos() const {
+    std::vector<HeadingRowInfo> out;
+    std::function<void(GtkWidget*, bool)> visit = [&](GtkWidget* list, bool visibleUnderAncestors) {
+        for (int i = 0;; ++i) {
+            GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), i);
+            if (!row) {
+                break;
+            }
+            auto* heading = static_cast<HeadingJump*>(g_object_get_data(G_OBJECT(row), kLwHeading));
+            if (!heading) {
+                continue;
+            }
+            if (visibleUnderAncestors) {
+                out.push_back({heading->y, heading->level, heading->depth, heading->parentY});
+            }
+            if (GtkWidget* revealer = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-heading-revealer"))) {
+                GtkWidget* childList = gtk_bin_get_child(GTK_BIN(revealer));
+                if (childList) {
+                    visit(childList,
+                          visibleUnderAncestors && gtk_revealer_get_reveal_child(GTK_REVEALER(revealer)) != FALSE);
+                }
+            }
+        }
+    };
+    visit(this->headingList, true);
+    return out;
+}
+
+int SidebarNotebook::countVisibleHeadingRows() const { return static_cast<int>(this->collectHeadingRowInfos().size()); }
+
+GtkWidget* SidebarNotebook::findFirstHeadingRow(int level) const {
+    GtkWidget* found = nullptr;
+    std::function<void(GtkWidget*)> visit = [&](GtkWidget* widget) {
+        if (found) {
+            return;
+        }
+        if (GTK_IS_LIST_BOX(widget)) {
+            for (int i = 0;; ++i) {
+                GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(widget), i);
+                if (!row) {
+                    break;
+                }
+                auto* heading = static_cast<HeadingJump*>(g_object_get_data(G_OBJECT(row), kLwHeading));
+                if (heading && heading->level == level) {
+                    found = GTK_WIDGET(row);
+                    return;
+                }
+            }
+        }
+        if (GTK_IS_CONTAINER(widget)) {
+            GList* children = gtk_container_get_children(GTK_CONTAINER(widget));
+            for (GList* child = children; child && !found; child = child->next) {
+                visit(GTK_WIDGET(child->data));
+            }
+            g_list_free(children);
+        }
+    };
+    visit(this->headingList);
+    return found;
+}
+
+bool SidebarNotebook::syntheticClick(GtkWidget* widget) {
+    GdkWindow* window = gtk_widget_get_window(widget);
+    if (!window) {
+        window = gtk_widget_get_parent_window(widget);
+    }
+    if (!window) {
+        g_message("XOPP-SELFTEST: synthetic click has no GdkWindow");
+        return false;
+    }
+    const auto send = [&](GdkEventType type) -> bool {
+        GdkEvent* event = gdk_event_new(type);
+        event->button.window = static_cast<GdkWindow*>(g_object_ref(window));
+        event->button.send_event = TRUE;
+        event->button.time = GDK_CURRENT_TIME;
+        event->button.x = 6;
+        event->button.y = 6;
+        event->button.x_root = 6;
+        event->button.y_root = 6;
+        event->button.button = 1;
+        event->button.state = type == GDK_BUTTON_RELEASE ? GDK_BUTTON1_MASK : static_cast<GdkModifierType>(0);
+        const gboolean handled = gtk_widget_event(widget, event);
+        gdk_event_free(event);
+        return handled != FALSE;
+    };
+    const bool press = send(GDK_BUTTON_PRESS);
+    const bool release = send(GDK_BUTTON_RELEASE);
+    g_message("XOPP-SELFTEST: synthetic click window=%s pressHandled=%d releaseHandled=%d",
+              window ? "yes" : "no", press ? 1 : 0, release ? 1 : 0);
+    return press || release;
+}
 void SidebarNotebook::refreshHeadings() {
     if (!this->headingList || !this->headingSection) {
         return;
@@ -1229,21 +1396,105 @@ void SidebarNotebook::refreshHeadings() {
     }
     doc->unlock_shared();
 
+    if (pageNo != this->headingStatePage) {
+        this->headingExpanded.clear();
+        this->headingStatePage = pageNo;
+    }
+
     std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.y < b.y; });
 
+    struct Node {
+        double y;
+        int level;
+        std::string text;
+        int parent = -1;
+        double parentY = -1;
+        int depth = 0;
+        std::vector<int> children;
+    };
+    std::vector<Node> nodes;
+    std::vector<int> stack;
+    nodes.reserve(entries.size());
     for (const Entry& entry: entries) {
+        while (!stack.empty() && nodes[stack.back()].level >= entry.level) {
+            stack.pop_back();
+        }
+        const int parent = stack.empty() ? -1 : stack.back();
+        Node node;
+        node.y = entry.y;
+        node.level = entry.level;
+        node.text = entry.text;
+        node.parent = parent;
+        node.parentY = parent >= 0 ? nodes[parent].y : -1;
+        node.depth = parent >= 0 ? nodes[parent].depth + 1 : 0;
+        const int index = static_cast<int>(nodes.size());
+        nodes.push_back(std::move(node));
+        if (parent >= 0) {
+            nodes[parent].children.push_back(index);
+        }
+        stack.push_back(index);
+    }
+
+    std::function<void(int, GtkWidget*)> buildNode = [&](int index, GtkWidget* parentList) {
+        Node& node = nodes[index];
+        const bool hasChildren = !node.children.empty();
+        const auto state = this->headingExpanded.find(node.y);
+        const bool expanded = state == this->headingExpanded.end() ? true : state->second;
+
         NotebookRow::Spec spec;
         spec.kind = NotebookRow::Kind::Heading;
-        spec.label = entry.text;
-        spec.tooltip = entry.text;
-        spec.indent = kHeadingIndent[entry.level - 1];
-        spec.headingLevel = entry.level;
+        spec.label = node.text;
+        spec.tooltip = node.text;
+        // Depth drives the badge/label column (28/42/56); a parent's 18 px chevron slot
+        // lives in the gutter so the label still lands on the page-text column.
+        spec.indent = 28 + node.depth * 14 - (hasChildren ? 18 : 0);
+        spec.headingLevel = node.level;
+        spec.hasChevron = hasChildren;
+        spec.expanded = expanded;
+
         NotebookRow::Widgets widgets = NotebookRow::create(spec);
         g_object_set_data(G_OBJECT(widgets.row), kLwKind, GINT_TO_POINTER(kRowKindHeading));
-        g_object_set_data_full(G_OBJECT(widgets.row), kLwHeading, new HeadingJump{entry.y, pageNo, entry.level},
+        g_object_set_data_full(G_OBJECT(widgets.row), kLwHeading,
+                               new HeadingJump{node.y, pageNo, node.level, node.depth, node.parentY},
                                [](gpointer data) { delete static_cast<HeadingJump*>(data); });
+
+        if (hasChildren) {
+            GtkWidget* revealer = gtk_revealer_new();
+            gtk_revealer_set_transition_type(GTK_REVEALER(revealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
+            gtk_revealer_set_transition_duration(GTK_REVEALER(revealer),
+                                                 expanded ? kExpandDurationMs : kCollapseDurationMs);
+            gtk_revealer_set_reveal_child(GTK_REVEALER(revealer), expanded);
+            gtk_widget_add_css_class(revealer, "lw-revealer");
+            GtkWidget* childList = gtk_list_box_new();
+            gtk_list_box_set_selection_mode(GTK_LIST_BOX(childList), GTK_SELECTION_SINGLE);
+            gtk_widget_add_css_class(childList, "lw-child-list");
+            gtk_container_add(GTK_CONTAINER(revealer), childList);
+            gtk_box_append(GTK_BOX(widgets.children), revealer);
+            g_object_set_data(G_OBJECT(widgets.row), "lw-heading-revealer", revealer);
+            this->connectHeadingListKeys(childList);
+            if (GtkWidget* box = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(widgets.row), "lw-chevron-button"))) {
+                g_signal_connect(box, "button-press-event", G_CALLBACK(&SidebarNotebook::onHeadingChevronPressed), this);
+                g_signal_connect(box, "button-release-event",
+                                 G_CALLBACK(+[](GtkWidget*, GdkEventButton*, gpointer) -> gboolean { return TRUE; }),
+                                 nullptr);
+            }
+        }
+
+        gtk_list_box_append(GTK_LIST_BOX(parentList), widgets.row);
         this->attachThemeProvider(widgets.row);
-        gtk_list_box_append(GTK_LIST_BOX(this->headingList), widgets.row);
+        if (hasChildren) {
+            GtkWidget* childList = gtk_bin_get_child(GTK_BIN(
+                    static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(widgets.row), "lw-heading-revealer"))));
+            for (int child: node.children) {
+                buildNode(child, childList);
+            }
+        }
+    };
+
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        if (nodes[i].parent < 0) {
+            buildNode(static_cast<int>(i), this->headingList);
+        }
     }
 
     gtk_widget_set_visible(this->headingList, !entries.empty());
@@ -1556,6 +1807,14 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
                   section ? "expanded" : "collapsed", self->expandedFolders.size());
         return G_SOURCE_REMOVE;
     }
+    if (self->selfTestMode == "outline-collapse-demo") {
+        GtkWidget* h2 = self->findFirstHeadingRow(2);
+        if (h2) {
+            self->toggleHeadingRow(h2);
+            g_message("XOPP-SELFTEST: OUTLINE-COLLAPSE-DEMO H2 collapsed");
+        }
+        return G_SOURCE_REMOVE;
+    }
     if (self->selfTestMode == "select-demo") {
         const auto it = self->pageRows.find(pathKey(self->workspaceRoot / "NotebookA" / "Section1" / "openme.xopp"));
         if (it != self->pageRows.end()) {
@@ -1588,7 +1847,7 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
     g_message("XOPP-SELFTEST: START mode=all root=\"%s\" page=\"%s\" folder=\"%s\"",
               absoluteUtf8(self->workspaceRoot).c_str(), absoluteUtf8(self->selfTestPagePath).c_str(),
               absoluteUtf8(self->selfTestFolderPath).c_str());
-    g_timeout_add(250, &SidebarNotebook::selfTestTick, self);
+    g_timeout_add(200, &SidebarNotebook::selfTestTick, self);
     return G_SOURCE_REMOVE;
 }
 
@@ -1609,7 +1868,7 @@ gboolean SidebarNotebook::hoverCleanupTick(gpointer data) {
 gboolean SidebarNotebook::selfTestTick(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
     self->runSelfTestStep();
-    return self->selfTestStep > 19 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
+    return self->selfTestStep > 23 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
 }
 
 void SidebarNotebook::runSelfTestStep() {
@@ -1835,29 +2094,24 @@ void SidebarNotebook::runSelfTestStep() {
                 this->selfTestWait = 1;
                 return;
             }
-            this->refreshHeadings();
+            const auto infos = this->collectHeadingRowInfos();
             std::string levels;
-            int count = 0;
-            int previousLevel = 0;
             bool ordered = true;
-            while (GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), count)) {
-                auto* jump = static_cast<HeadingJump*>(g_object_get_data(G_OBJECT(row), kLwHeading));
-                const int level = jump ? jump->level : 0;
+            int previousLevel = 0;
+            for (const auto& info: infos) {
                 if (!levels.empty()) {
                     levels += ",";
                 }
-                levels += std::to_string(level);
-                if (level <= previousLevel) {
+                levels += std::to_string(info.level);
+                if (info.level <= previousLevel) {
                     ordered = false;
                 }
-                previousLevel = level;
-                ++count;
+                previousLevel = info.level;
             }
-            record(count == 3 && levels == "1,2,3" && ordered, "outline-h1h2h3",
-                   "rows=" + std::to_string(count) + " levels=" + levels);
+            record(infos.size() == 3 && levels == "1,2,3" && ordered, "outline-h1h2h3",
+                   "rows=" + std::to_string(infos.size()) + " levels=" + levels);
             return;
-        }
-        case 10: {  // no target: actions must not crash and must not touch the document
+        }        case 10: {  // no target: actions must not crash and must not touch the document
             XournalView* xournal = this->control->getWindow() ? this->control->getWindow()->getXournal() : nullptr;
             Document* doc = this->control->getDocument();
             if (!xournal || !doc) {
@@ -2093,9 +2347,105 @@ void SidebarNotebook::runSelfTestStep() {
                            std::to_string(afterCollapse) + " afterExpand=" + std::to_string(afterExpand));
             return;
         }
-        case 19: {
+        case 19: {  // outline-nesting: H1 > H2 > H3 with depths 0/1/2
+            if (this->selfTestWait == 0) {
+                this->control->firePageSelected(1);
+                this->selfTestWait = 1;
+                return;
+            }
+            const auto infos = this->collectHeadingRowInfos();
+            std::string detail;
+            bool pass = infos.size() == 3;
+            for (size_t i = 0; i < infos.size(); ++i) {
+                detail += (i ? " | " : "") + std::string("y=") + std::to_string(static_cast<long long>(infos[i].y)) +
+                          " level=" + std::to_string(infos[i].level) + " depth=" + std::to_string(infos[i].depth) +
+                          " parentY=" + std::to_string(static_cast<long long>(infos[i].parentY));
+                if (i == 0) {
+                    pass = pass && infos[i].level == 1 && infos[i].depth == 0;
+                } else if (i == 1) {
+                    pass = pass && infos[i].level == 2 && infos[i].depth == 1 && infos[i].parentY == infos[0].y;
+                } else if (i == 2) {
+                    pass = pass && infos[i].level == 3 && infos[i].depth == 2 && infos[i].parentY == infos[1].y;
+                }
+            }
+            record(pass, "outline-nesting", detail);
+            return;
+        }
+        case 20: {  // outline-skipped-level: H1 then H3 -> H3 depth 1, no phantom H2
+            if (this->selfTestWait == 0) {
+                this->control->firePageSelected(4);
+                this->selfTestWait = 1;
+                return;
+            }
+            const auto infos = this->collectHeadingRowInfos();
+            std::string detail;
+            bool pass = infos.size() == 2;
+            for (size_t i = 0; i < infos.size(); ++i) {
+                detail += (i ? " | " : "") + std::string("level=") + std::to_string(infos[i].level) +
+                          " depth=" + std::to_string(infos[i].depth) +
+                          " parentY=" + std::to_string(static_cast<long long>(infos[i].parentY));
+            }
+            if (infos.size() == 2) {
+                pass = pass && infos[0].level == 1 && infos[0].depth == 0 && infos[1].level == 3 &&
+                       infos[1].depth == 1 && infos[1].parentY == infos[0].y;
+            }
+            record(pass, "outline-skipped-level", detail);
+            return;
+        }
+        case 21: {  // heading-collapse: clicking H2 chevron hides H3 and does not jump
+            if (this->selfTestWait == 0) {
+                this->control->firePageSelected(1);
+                this->selfTestWait = 1;
+                return;
+            }
+            if (this->selfTestWait == 1) {
+                GtkWidget* h2 = this->findFirstHeadingRow(2);
+                GtkWidget* button = h2 ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(h2), "lw-chevron-button")) : nullptr;
+                if (!button) {
+                    record(false, "heading-collapse", "(H2 chevron missing)");
+                    return;
+                }
+                this->selfTestWait = 2;
+                const bool clickOk = this->syntheticClick(button);
+                g_message("XOPP-SELFTEST: chevron-click handled=%d", clickOk ? 1 : 0);
+                return;
+            }
+            const auto* h2 = static_cast<HeadingJump*>(
+                    g_object_get_data(G_OBJECT(this->findFirstHeadingRow(2)), kLwHeading));
+            const int visibleAfter = this->countVisibleHeadingRows();
+            const size_t currentPage = this->control->getCurrentPageNo();
+            record(visibleAfter == 2 && currentPage == 1, "heading-collapse",
+                   "visibleBefore=3 visibleAfter=" + std::to_string(visibleAfter) +
+                           " currentPage=" + std::to_string(currentPage) +
+                           " h2Y=" + std::to_string(h2 ? static_cast<long long>(h2->y) : -1));
+            return;
+        }
+        case 22: {  // heading-chevron-noleak: chevron click must not activate/jump the row
+            if (this->selfTestWait == 0) {
+                this->control->firePageSelected(1);
+                this->selfTestWait = 1;
+                return;
+            }
+            if (this->selfTestWait == 1) {
+                GtkWidget* h1 = this->findFirstHeadingRow(1);
+                GtkWidget* button = h1 ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(h1), "lw-chevron-button")) : nullptr;
+                if (!button) {
+                    record(false, "heading-chevron-noleak", "(H1 chevron missing)");
+                    return;
+                }
+                this->selfTestWait = 2;
+                const bool clickOk = this->syntheticClick(button);
+                g_message("XOPP-SELFTEST: chevron-click handled=%d", clickOk ? 1 : 0);
+                return;
+            }
+            const size_t currentPage = this->control->getCurrentPageNo();
+            record(currentPage == 1, "heading-chevron-noleak",
+                   "currentPage=" + std::to_string(currentPage) + " (expected 1, no jump)");
+            return;
+        }
+        case 23: {
             g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", this->selfTestPass, this->selfTestFail);
-            this->selfTestStep = 20;
+            this->selfTestStep = 24;
             return;
         }
         default:

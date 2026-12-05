@@ -76,6 +76,21 @@ private:
     void scheduleSearch();
     int logRowMetrics(const char* tag);
     int countSelectedHeaders() const;
+    struct HeadingRowInfo {
+        double y;
+        int level;
+        int depth;
+        double parentY;
+    };
+    std::vector<HeadingRowInfo> collectHeadingRowInfos() const;
+    int countVisibleHeadingRows() const;
+    GtkWidget* findFirstHeadingRow(int level) const;
+    bool syntheticClick(GtkWidget* widget);
+    void setHeadingExpanded(GtkWidget* row, bool expanded);
+    void toggleHeadingRow(GtkWidget* row);
+    void connectHeadingListKeys(GtkWidget* list);
+    static gboolean onHeadingChevronPressed(GtkWidget* widget, GdkEventButton* event, SidebarNotebook* self);
+    static gboolean onHeadingKeyPress(GtkWidget* list, GdkEventKey* event, SidebarNotebook* self);
     void loadExpansionState();
     void saveExpansionState();
     void scheduleExpansionSave();
@@ -201,4 +216,6 @@ private:
     int lastPitchRows = 0;
     bool searchTestNotebookExpanded = false;
     bool searchTestSectionExpanded = false;
+    std::map<double, bool> headingExpanded;
+    size_t headingStatePage = static_cast<size_t>(-1);
 };

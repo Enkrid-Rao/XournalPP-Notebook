@@ -53,10 +53,10 @@ Xournal++ 没有 Markdown 渲染层,`## 标题` 会原样显示成五个字符�
 
 | 文件 | 作用 | 实际行数(P2.5 后) |
 |---|---|---|
-| `src/core/gui/sidebar/notebook/SidebarNotebook.h` | 侧栏标签类声明、树/色点/标题/搜索/持久化/自测 | **203** |
-| `src/core/gui/sidebar/notebook/SidebarNotebook.cpp` | 树构建、事件、打开/高亮、色点、标题、搜索过滤、展开持久化、自测 | **2054** |
-| `src/core/gui/sidebar/notebook/NotebookRow.h` | 统一行 factory(notebook/section/page/heading) | **56** |
-| `src/core/gui/sidebar/notebook/NotebookRow.cpp` | 行卡片、缩进、badge/chevron/dot/glyph/row icon、revealer | **163** |
+| `src/core/gui/sidebar/notebook/SidebarNotebook.h` | 侧栏标签类声明、树/色点/标题/搜索/持久化/自测 | **221** |
+| `src/core/gui/sidebar/notebook/SidebarNotebook.cpp` | 树构建、事件、打开/高亮、色点、标题树/折叠、搜索、持久化、自测 | **2465** |
+| `src/core/gui/sidebar/notebook/NotebookRow.h` | 统一行 factory(notebook/section/page/heading)+ children 容器 | **57** |
+| `src/core/gui/sidebar/notebook/NotebookRow.cpp` | 行卡片、缩进、badge/chevron/dot/glyph/row icon、sibling children/revealer | **191** |
 | `src/core/gui/sidebar/notebook/NotebookColors.h` | 哈希派生、调色板、INI、对比度、共享 escaping | **79** |
 | `src/core/gui/sidebar/notebook/NotebookColors.cpp` | FNV-1a、GPL 加载/过滤、覆写存储、对比度校正 | **463** |
 | `src/core/gui/sidebar/notebook/NotebookUiState.h/.cpp` | P5 `notebook-ui.ini` 展开状态(复用 normalize+escape) | **38 + 141** |

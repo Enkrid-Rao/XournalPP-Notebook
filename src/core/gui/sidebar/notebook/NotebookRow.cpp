@@ -69,13 +69,35 @@ auto create(const Spec& spec) -> Widgets {
     }
 
     if (spec.hasChevron) {
-        widgets.chevron = gtk_image_new_from_icon_name(spec.expanded ? "pan-down-symbolic" : "pan-end-symbolic",
-                                                       GTK_ICON_SIZE_MENU);
-        gtk_image_set_pixel_size(GTK_IMAGE(widgets.chevron), 12);
-        gtk_widget_set_valign(widgets.chevron, GTK_ALIGN_CENTER);
-        addCssClass(widgets.chevron, "lw-chevron");
-        g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
-        gtk_box_append(GTK_BOX(widgets.header), widgets.chevron);
+        if (spec.kind == Kind::Heading) {
+            // GTK3 has no capture-phase event controller. Give the chevron its own 12 px
+            // GdkWindow (GtkEventBox) and consume press/release there, so the row never sees
+            // the click and cannot activate/jump. This also makes the click testable.
+            GtkWidget* eventBox = gtk_event_box_new();
+            gtk_event_box_set_visible_window(GTK_EVENT_BOX(eventBox), TRUE);
+            gtk_widget_set_can_focus(eventBox, false);
+            gtk_widget_set_size_request(eventBox, 12, 12);
+            gtk_widget_set_valign(eventBox, GTK_ALIGN_CENTER);
+            addCssClass(eventBox, "lw-heading-chevron");
+            widgets.chevron = gtk_image_new_from_icon_name(spec.expanded ? "pan-down-symbolic" : "pan-end-symbolic",
+                                                           GTK_ICON_SIZE_MENU);
+            gtk_image_set_pixel_size(GTK_IMAGE(widgets.chevron), 12);
+            gtk_widget_set_valign(widgets.chevron, GTK_ALIGN_CENTER);
+            addCssClass(widgets.chevron, "lw-chevron");
+            gtk_container_add(GTK_CONTAINER(eventBox), widgets.chevron);
+            g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
+            g_object_set_data(G_OBJECT(widgets.row), "lw-chevron-button", eventBox);
+            g_object_set_data(G_OBJECT(eventBox), "lw-heading-row", widgets.row);
+            gtk_box_append(GTK_BOX(widgets.header), eventBox);
+        } else {
+            widgets.chevron = gtk_image_new_from_icon_name(spec.expanded ? "pan-down-symbolic" : "pan-end-symbolic",
+                                                           GTK_ICON_SIZE_MENU);
+            gtk_image_set_pixel_size(GTK_IMAGE(widgets.chevron), 12);
+            gtk_widget_set_valign(widgets.chevron, GTK_ALIGN_CENTER);
+            addCssClass(widgets.chevron, "lw-chevron");
+            g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
+            gtk_box_append(GTK_BOX(widgets.header), widgets.chevron);
+        }
     }
 
     if (!spec.dotClass.empty() && spec.dotDiameter > 0) {

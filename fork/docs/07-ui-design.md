@@ -162,6 +162,22 @@ notebooka/section1=1
 
 ---
 
+## 2.5 页内标题大纲(P6)
+
+- **树模型**:按 y 排序后,父节点 = 最近的前一个**更高级**标题(严格更小 level),用栈构建;
+  H1→H3 直接挂到 H1,不造 phantom H2。
+- **缩进来自树深度**,不是字号:depth 0/1/2 → 28/42/56。badge(1/2/3)只表达字体级别。
+  有子标题时 header 起点左移 18 px,让 12 px chevron 落在缩进 gutter 里,badge/label 仍与 page text 对齐。
+- **行结构(P6.1)**:`GtkListBoxRow > vbox > [.lw-row-header, .lw-row-children]` 是 sibling;
+  选中/悬停只画 `.lw-row-header`,所以展开 folder/heading 的 children 不会被父卡片染色。
+  选中态由显式 `.lw-selected` 类维护(任何时刻只有一个 header 有该类),不依赖 GTK `row:selected` 的级联。
+- **chevron**:heading 的 12 px chevron 是自建 12 px GtkEventBox(GTK3 无 capture controller),
+  press/release 在事件盒内消费,不会触发行激活/跳转;folder 的 chevron 仍点击整行切换。
+- **键盘**:heading 列表 Left 折叠 / Right 展开;Enter 仍走行激活跳转。
+- **折叠状态**:in-memory,key = 当前页内 heading 的 y;换页/换文档清空,不落盘。
+  新节点默认展开;同页 rebuild 保留已有节点的折叠态。搜索只过滤文件树,不过滤标题区。
+- **本轮刻意冻结间距/动效**:pitch 32、gutter 8、header 32、hover/revealer 时长全部不变;
+  P6 不新增动画,只复用既有 revealer 过渡。
 ## 3. 版面结构
 
 ```

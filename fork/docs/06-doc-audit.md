@@ -119,3 +119,17 @@ P5 **没有新增任何上游 edit**,基线仍是:
 
 P5 的 `NotebookColors` 共享 escaping 抽取与 `SidebarNotebook`/`NotebookRow` 修改都属于**我们自己的新文件**,
 不是上游 edit。因此 README/02 §2 的 +2/+60/+14 计数在 P5 后保持不变。
+---
+
+## 6. P6 上游 diff 审计(2026-12-05)
+
+P6 **没有新增上游 edit,也没有新增文件**。基线仍为:
+
+| 上游文件 | 新增 |
+|---|---:|
+| `src/core/gui/sidebar/Sidebar.cpp` | +2 |
+| `src/core/control/actions/ActionDatabase.cpp` | +60 |
+| `ui/mainmenubar.xml` | +14 |
+| 其它上游文件 | 0 |
+
+P6.1/P6.2 只修改 `src/core/gui/sidebar/notebook/` 下我们的文件;README 中的 upstream 计数无需改动。
