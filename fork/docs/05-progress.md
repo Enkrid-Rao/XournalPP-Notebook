@@ -4,35 +4,50 @@
 
 ---
 
-## 2026-12-05
+## 2026-12-05 — **P0 通过**
+
+### 结果
+| 项 | 证据 |
+|---|---|
+| 编译 | `473/473` 目标,`BUILD_RC=0`,产出 `install/bin/xournalpp.exe`(126 MB,RelWithDebInfo) |
+| 运行 | `./xournalpp.exe --version` → `xournalpp 1.3.8` / gtk 3.24.52 / glib 2.90.2 / cairo 1.18.6,`RC=0` |
+| GUI | 安装布局下启动并稳定运行 12 秒(被 `timeout` 主动结束,`RC=124`),自动完成了紧急保存 |
+| 资源 | `install/share/xournalpp/ui` 29 个文件齐全,**无任何 Missing/Could not 告警** |
+| 插件 | 启动日志可见 `Plugin "LayerWorkspace" UI initialized` 等 |
+
+唯一的告警是 `System default locale could not be set` —— mingw-w64 平台固有问题
+(需 MSVC 才能彻底解决),不影响使用。
+
+### 关键经验:**构建树不能直接跑**
+直接跑 `build/xournalpp.exe` 会报:
+
+```
+Missing the needed UI file: ui/toolbar.ini
+Not in D:\Projects\XournalPP-Notebook\share\xournalpp
+→ Could not parse general toolbar.ini file: No Toolbars will be available
+```
+
+原因是 Xournal++ 按 `<prefix>/share/xournalpp` 找资源,而构建树里没有。**必须先**:
+
+```bash
+cmake --install build --prefix D:/Projects/XournalPP-Notebook/install
+```
+
+然后从 `install/bin/xournalpp.exe` 启动。`fork/scripts/run.sh` 已按这个路径查找。
 
 ### 环境
-- MSYS2 装到 `C:\msys64`(清华源 tar.xz,40.5 MB)
-- 系统升级到 pacman 6.1.0
-- **UCRT64** 工具链 + 依赖安装(268 MiB 下载 / 1.83 GB 落盘)
-- 发现并验证:官方 WindowsBuild.md 的 mingw64 路线不可用(qpdf、gtksourceview4 不在该仓库)
-
-### 代码
-- 基线:`Xournal++ v1.3.8` release tarball → git 提交 `8560f1e`(未改动)
-- 工作区:`fork/`(docs / scripts / patches),不污染上游目录
-- 构建脚本:`env.sh` / `configure.sh` / `build.sh` / `run.sh`(尚未跑通,等依赖装完)
-
-### 文档
-- `01-requirements.md` 需求与决策(为什么 fork、为什么字号编码层级、为什么按 y)
-- `02-sidebar-change-plan.md` 改动清单、P1 代码骨架、验收标准、风险
-- `03-build-environment.md` MSYS2 安装与 4 个坑
-- `04-verified-facts.md` 源码级事实 + 5 项待验证
+- MSYS2 + **UCRT64** 工具链(gcc 16.2.0 / cmake 4.5.1 / ninja 1.13.2)
+- 依赖:gtk3 3.24.52、poppler-glib 26.10.0、libqpdf 12.4.2、gtksourceview-4 4.8.4、lua 5.5.1
+- 结论:官方 WindowsBuild.md 的 mingw64 路线不可用,详见 `03-build-environment.md`
 
 ### 下一个卡点
-1. UCRT64 依赖装完后跑 `configure.sh`,确认 CMake 能找到全部库
-2. 编译原版 → 能启动 = **P0 验收**
-3. P0 通过后做 P1(空侧栏标签),验证补丁点
+P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能否编译通过、标签能否出现。
 
 ---
 
 ## 待办(按依赖顺序)
 
-- [ ] P0:原版编译通过且可启动
+- [x] P0:原版编译通过、安装布局可启动
 - [ ] P1:`SidebarNotebook` 空标签出现在侧栏
 - [ ] P1.5:调试按钮 — 实测 `scrollAbs` 坐标语义
 - [ ] P2:文件树(笔记本/分区/页面)+ 双击打开 + 当前文件高亮
