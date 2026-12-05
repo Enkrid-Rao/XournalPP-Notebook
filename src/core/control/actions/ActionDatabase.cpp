@@ -19,6 +19,8 @@
 #define START_ROW "   * " << std::left << std::setw(30) << std::boolalpha << Action_toString(a)
 #endif
 
+extern void xoppAutosaveSelftestSchedule(Control*);  // A1 test hook, defined in AutosaveJob.cpp
+
 namespace {
 
 struct HeadingActionDef {
@@ -270,6 +272,7 @@ ActionDatabase::ActionDatabase(Control* control):
         control(control), win(GTK_APPLICATION_WINDOW(control->getWindow()->getWindow())) {
     Populator::populate(this);
     addHeadingActions(control, this->win);
+    xoppAutosaveSelftestSchedule(control);
 }
 
 ActionDatabase::~ActionDatabase() {

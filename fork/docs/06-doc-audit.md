@@ -80,14 +80,16 @@ R4/R5/R6 属于补全定义,不改架构。
 
 ## 4. P4 上游 diff 审计(2026-12-05)
 
-P2.7/P3 的「上游 diff = Sidebar.cpp +2」口径在 P4 **按批准放宽**,当前精确基线:
+P2.7/P3 的「上游 diff = Sidebar.cpp +2」口径在 P4 按批准放宽;P6.3/A1 后的**当前精确基线**:
 
 | 上游文件 | 新增 | 删除 | 说明 |
 |---|---:|---:|---|
 | `src/core/gui/sidebar/Sidebar.cpp` | +2 | 0 | include + `addTab()` |
-| `src/core/control/actions/ActionDatabase.cpp` | +60 | 0 | 三个 `GSimpleAction` + `Ctrl+Alt+1/2/3` + 析构清理 |
+| `src/core/control/actions/ActionDatabase.cpp` | +114 | 0 | 三个 `GSimpleAction` + 快捷键 + 析构清理 + P6.3 非模态提示 + A1 测试 hook |
 | `ui/mainmenubar.xml` | +14 | 0 | 三个菜单项 |
+| `src/core/control/jobs/AutosaveJob.cpp` | +136 | -38 | A1 in-place autosave + `.xopp.bak` + sidecar 回落 + 测试 hook |
 | `src/core/control/actions/ActionProperties.h` | 0 | 0 | **未改** |
+| `src/core/control/Control.cpp` | 0 | 0 | **未改**;A1 setter 防护在 AutosaveJob 调用点 |
 | `src/core/enums/Action.enum.h` | 0 | 0 | **未改**(生成文件;不在允许清单) |
 | 其他上游文件 | 0 | 0 | |
 
@@ -123,7 +125,7 @@ P5 的 `NotebookColors` 共享 escaping 抽取与 `SidebarNotebook`/`NotebookRow
 
 ## 6. P6 上游 diff 审计(2026-12-05)
 
-P6 **没有新增上游 edit,也没有新增文件**。基线仍为:
+P6 没有新增上游 edit,也没有新增文件;P6.3/A1 后的基线见 §4 上表(P6.3 只增 ActionDatabase,P6.2 本身未改上游)。P6 当时的基线为:
 
 | 上游文件 | 新增 |
 |---|---:|

@@ -1,9 +1,14 @@
 #include "AutosaveJob.h"
 
+#include <atomic>  // for error-reported-once
+#include <cstring>  // for strcmp
+#include <system_error>  // for error_code
+
 #include <glib.h>  // for g_message, g_warning
 
 #include "control/Control.h"              // for Control
 #include "control/jobs/Job.h"             // for JOB_TYPE_AUTOSAVE, JobType
+#include "control/jobs/XournalScheduler.h"  // for test hook
 #include "control/xojfile/SaveHandler.h"  // for SaveHandler
 #include "model/Document.h"               // for Document
 #include "undo/UndoRedoHandler.h"         // for UndoRedoHandler
@@ -18,62 +23,155 @@ AutosaveJob::AutosaveJob(Control* control): control(control) {}
 AutosaveJob::~AutosaveJob() = default;
 
 void AutosaveJob::afterRun() {
-    std::string msg = FS(_F("Error while autosaving: {1}") % this->error);
+    static std::atomic<bool> errorReported{false};
+    if (this->error.empty() || errorReported.exchange(true)) {
+        return;
+    }
+    const std::string msg = FS(_F("Error while autosaving: {1}") % this->error);
+    g_warning("XOPP-AUTOSAVE: error (reported once): %s", this->error.c_str());
     XojMsgBox::showErrorToUser(control->getGtkWindow(), msg);
 }
 
+namespace {
+auto sidecarPathFor(const fs::path& docPath) -> fs::path {
+    if (docPath.empty()) {
+        return Util::getAutosaveFilepath();
+    }
+    fs::path sidecar = docPath;
+    sidecar.replace_filename(fs::path(".") += sidecar.filename());
+    Util::clearExtensions(sidecar);
+    sidecar += ".autosave.xopp";
+    return sidecar;
+}
+
+void addAutosaveJob(Control* control) {
+    auto* job = new AutosaveJob(control);
+    control->getScheduler()->addJob(job, JOB_PRIORITY_NONE);
+    job->unref();
+}
+}  // namespace
+
+void xoppAutosaveSelftestSchedule(Control* control) {
+    if (const char* mode = g_getenv("XOPP_AUTOSAVE_SELFTEST"); !mode || std::strcmp(mode, "run") != 0) {
+        return;
+    }
+    g_timeout_add(1500,
+                  [](gpointer data) -> gboolean {
+                      auto* ctrl = static_cast<Control*>(data);
+                      addAutosaveJob(ctrl);
+                      g_message("XOPP-AUTOSAVE-SELFTEST: queued one AutosaveJob");
+                      return G_SOURCE_REMOVE;
+                  },
+                  control);
+}
+
 void AutosaveJob::run() {
-    SaveHandler handler;
+    Document* doc = control->getDocument();
+    if (!doc) {
+        this->error = "No document";
+        callAfterRun();
+        return;
+    }
+
+    doc->lock_shared();
+    const fs::path docPath = doc->getFilepath();
+    doc->unlock_shared();
+
+    const bool inPlace = !docPath.empty();
+    const fs::path sidecar = sidecarPathFor(docPath);
+
+    // Shared writer: prepare/save temp, then replace the target. The document lock is held only
+    // for the model snapshot, never while the gzip file is written.
+    const auto writeTo = [&](const fs::path& target, bool backupOriginal) -> bool {
+        SaveHandler handler;
+        fs::path temp = target;
+        temp += u8"~";
+
+        doc->lock_shared();
+        handler.prepareSave(doc, target);
+        doc->unlock_shared();
+
+        g_message("XOPP-AUTOSAVE: writing %s \"%s\"", backupOriginal ? "in-place" : "sidecar", target.string().c_str());
+        handler.saveTo(temp);
+
+        doc->lock();
+        handler.updateDocumentInfo(doc);
+        doc->unlock();
+
+        this->error = handler.getErrorMessage();
+        if (!this->error.empty()) {
+            std::error_code ignore;
+            fs::remove(temp, ignore);
+            return false;
+        }
+
+        try {
+            if (backupOriginal && fs::exists(target)) {
+                fs::path backup = target;
+                backup += ".bak";
+                std::error_code ec;
+                fs::copy_file(target, backup, fs::copy_options::overwrite_existing, ec);
+                if (ec) {
+                    this->error = FS(_F("Could not back up \"{1}\" to \"{2}\": {3}") % target.u8string() %
+                                     backup.u8string() % ec.message());
+                    std::error_code ignore;
+                    fs::remove(temp, ignore);
+                    return false;
+                }
+                g_message("XOPP-AUTOSAVE: backup \"%s\" -> \"%s\"", target.string().c_str(),
+                          backup.string().c_str());
+            }
+            if (!Util::safeRenameFile(temp, target)) {
+                this->error = FS(_F("Could not replace autosave file \"{1}\"") % target.string());
+                std::error_code ignore;
+                fs::remove(temp, ignore);
+                return false;
+            }
+        } catch (const fs::filesystem_error& e) {
+            this->error = FS(_F("Could not replace autosave file \"{1}\": {2}") % target.string() % e.what());
+            std::error_code ignore;
+            fs::remove(temp, ignore);
+            return false;
+        }
+        this->error.clear();
+        return true;
+    };
 
     control->getUndoRedoHandler()->documentAutosaved();
 
-    Document* doc = control->getDocument();
-
-    doc->lock_shared();
-    auto filepath = doc->getFilepath();
-
-    if (filepath.empty()) {
-        filepath = Util::getAutosaveFilepath();
-    } else {
-        filepath.replace_filename(fs::path(".") += filepath.filename());
+    std::string inPlaceError;
+    if (inPlace) {
+        if (writeTo(docPath, true)) {
+            auto* undo = control->getUndoRedoHandler();
+            undo->documentSaved();
+            g_message("XOPP-AUTOSAVE: in-place success \"%s\" (modified flag cleared; undo canUndo=%d canRedo=%d "
+                      "isChangedAutosave=%d)",
+                      docPath.string().c_str(), undo->canUndo() ? 1 : 0, undo->canRedo() ? 1 : 0,
+                      undo->isChangedAutosave() ? 1 : 0);
+            return;
+        }
+        inPlaceError = this->error;
+        g_warning("XOPP-AUTOSAVE: in-place failed for \"%s\": %s; falling back to sidecar", docPath.string().c_str(),
+                  inPlaceError.c_str());
     }
-    Util::clearExtensions(filepath);
-    filepath += ".autosave.xopp";
 
-    handler.prepareSave(doc, filepath);
-    doc->unlock_shared();
-
-    g_message("%s", FS(_F("Autosaving to {1}") % filepath.string()).c_str());
-
-    fs::path tempfile = filepath;
-    tempfile += u8"~";
-    handler.saveTo(tempfile);
-
-    doc->lock();
-    handler.updateDocumentInfo(doc);
-    doc->unlock();
-
-    this->error = handler.getErrorMessage();
-    if (!this->error.empty()) {
-        callAfterRun();
-    } else {
-        try {
-            if (fs::exists(filepath)) {
-                fs::path swaptmpfile = filepath;
-                swaptmpfile += u8".swap";
-                Util::safeRenameFile(filepath, swaptmpfile);
-                Util::safeRenameFile(tempfile, filepath);
-                // All went well, we can delete the old autosave file
-                fs::remove(swaptmpfile);
-            } else {
-                Util::safeRenameFile(tempfile, filepath);
-            }
-            control->setLastAutosaveFile(filepath);
-        } catch (const fs::filesystem_error& e) {
-            auto fmtstr = _F("Could not rename autosave file from \"{1}\" to \"{2}\": {3}");
-            this->error = FS(fmtstr % tempfile.u8string() % filepath.u8string() % e.what());
+    const bool sidecarOk = writeTo(sidecar, false);
+    if (sidecarOk) {
+        // Never hand the real document path to Control::setLastAutosaveFile(): the setter is
+        // removed unconditionally by deleteLastAutosaveFile() on save/close.
+        if (doc->getFilepath().empty() || sidecar != doc->getFilepath()) {
+            control->setLastAutosaveFile(sidecar);
+        }
+        if (inPlace) {
+            g_message("XOPP-AUTOSAVE: sidecar fallback success \"%s\"", sidecar.string().c_str());
         }
     }
+    // Report an in-place failure once even when the sidecar fallback itself succeeded.
+    if (!inPlaceError.empty()) {
+        this->error = inPlaceError;
+        callAfterRun();
+    } else if (!sidecarOk) {
+        callAfterRun();
+    }
 }
-
 auto AutosaveJob::getType() -> JobType { return JOB_TYPE_AUTOSAVE; }

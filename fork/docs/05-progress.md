@@ -14,11 +14,44 @@
 
 ---
 
+---
+
+## 2026-12-05 — **P6.3 通过:heading actions 不再静默**
+
+- 提交:`77533f0` P6.3 heading actions report a missing target instead of silently changing the default font。
+- `ActionDatabase.cpp`:目标判定 `selection` / `editor` / `none`;none 时不调用 `fontChanged`,
+  改为非模态 GtkPopover 提示(`Select text or open a text editor before applying a heading`),
+  并在 main window 上递增 `xopp-heading-hint-count` + 日志 `XOPP-HEADING-HINT: shown target=none count=N`。
+- 有 target 时仍走 `Control::fontChanged()` 单 undo 步;每次 action 都记
+  `XOPP-HEADING-ACTION: <name> target=<selection|editor|none>`。
+- 选用 popover 的原因:`Control::statusbar` 无公开 API、项目无现成 infobar/toast;
+  `XojMsgBox` 是模态的最后手段,故不用。
+- selftest `heading-actions-no-target` 扩展为断言 hint 计数增加、默认字体不变、页数不变:
+  `hintDelta=2 marker=XOPP-HEADING-HINT pages=5 fontUnchanged=yes` PASS;全表 23/23 PASS。
+
+## 2026-12-05 — **A1 通过:in-place 自动保存**
+
+- 提交:A1 in-place autosave with one-generation `.bak`(见本轮 commit;文档 hash 在后续 hygiene commit 补齐)。
+- `AutosaveJob.cpp`:
+  - 有路径:`<doc>.xopp` → `<doc>.xopp.bak`(覆盖一代)→ `<doc>.xopp~` → `safeRenameFile` 覆盖;
+    成功后 `UndoRedoHandler::documentSaved()`,不调用 `setLastAutosaveFile(doc)`。
+  - 未命名:仍写 `Util::getAutosaveFilepath()` sidecar。
+  - 失败回落到 sidecar;错误只报一次(static `std::atomic`);清理临时 `.xopp~`。
+  - 测试 hook:`XOPP_AUTOSAVE_SELFTEST=run` 排入恰好一个 job,正常路径无行为。
+- 验收 8 项:1/2/3/4/5/8 **PASS**;6(正常保存后无 stray)、7(autosave 后 Ctrl+Z)为 **HUMAN**。
+  关键证据:hash changed / bak equals before / sidecar exists(untitled)/ read-only 原文件不变且错误 once /
+  `documentSaved` 日志 / 硬关闭后 `.xopp` 仍存在。
+- 偏差:`Control.cpp` setter guard 未加(会新增第二个上游文件,违反本轮 baseline);
+  防护落在 AutosaveJob 调用点,回归测试 8 已 PASS。测试 hook 调用增加 ActionDatabase +1 行,
+  故新基线 ActionDatabase **+114**、AutosaveJob **+136/-38**。
+
+---
+
 ## 2026-12-05 — **P6 通过:row/children sibling + 可折叠标题大纲**
 
 ### 提交
 - `2be6ca1` P6.1 row/children sibling split (fix selection bleed)
-- `P6.2`(本次)collapsible hierarchical heading outline
+- `df80b8c` P6.2 collapsible hierarchical heading outline
 
 ### 完成内容
 - **P6.1**:行结构固定为 `GtkListBoxRow > vbox > [.lw-row-header, .lw-row-children]`;
@@ -66,8 +99,8 @@
 - `2916872` P5.1 dedicated notebook/section icons
 - `d2dfd71` P5.2 notebook search with debounce, shortcuts and result count
 - `75cd035` P5.3 persist expansion state in notebook-ui.ini
-- `P5.4` uniform row pitch + DPI metrics + selftest instrumentation
-- `P5.5`(本次)搜索改用 GtkSearchEntry 原生 150 ms 防抖 + selftest 全表压进 timeout 12
+- `9bde6c1` P5.4 uniform row pitch + DPI metrics + selftest instrumentation
+- `ac64823` P5.5 搜索改用 GtkSearchEntry 原生 150 ms 防抖 + selftest 全表压进 timeout 12
 
 ### 完成内容
 - **图标**:新增 `xopp-sidebar-notebook.svg` / `xopp-sidebar-section.svg` 于 4 个主题目录(共 8 个新文件);

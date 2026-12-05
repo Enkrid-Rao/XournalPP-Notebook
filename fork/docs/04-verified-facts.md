@@ -171,3 +171,14 @@
 | 3 | 中文图层名/标题往返是否完好 | 存盘→重开 | 编码 |
 | 4 | LuaGObject 能否从插件加载(自定义 GTK 面板) | 插件菜单「诊断:GTK 面板」 | 仅影响插件路线,已放弃 |
 | 5 | 运行中执行 `xournalpp file.xopp` 是转交现有窗口还是新进程 | 实测 | 外部启动器体验 |
+## 自动保存(A1 实测,2026-12-05)
+
+| 事实 | 证据 |
+|---|---|
+| 定时器单位是分钟:`g_timeout_add_seconds(guint(settings->getAutosaveTimeout()) * 60)` | `Control.cpp:345-346` |
+| 未命名文档 sidecar 路径 `Util::getAutosaveFilepath()` = `getCacheSubfolder("autosaves")/<pid>.xopp` | `PathUtil.cpp:324-327`;A1 实测路径 `...INetCache/xournalpp/autosaves/<pid>.xopp` |
+| `deleteLastAutosaveFile()` 实际调用点只有 `Control` 析构(`Control.cpp:182`)和 `setLastAutosaveFile()` 替换旧文件时(`:231`);**当前源码没有“正常保存后”调用** | grep 全仓;09 旧文这句话已过期 |
+| `safeRenameFile` 先 `fs::remove(to)` 再 `rename`,失败则 copy+delete;只读目标会在 copy 阶段抛 Permission denied | `PathUtil.cpp:455-476`;A1 只读实测 |
+| 就地保存成功后 `documentSaved()` 清 modified flag;`documentAutosaved()` 仍在开头记录 autosave undo | `UndoRedoHandler.cpp:223-229`;A1 日志 |
+| A1 in-place 成功后不调用 `setLastAutosaveFile(docPath)`,硬关闭回归测试文件仍在 | 自测日志/文件检查;见 09 §9 |
+| A1 测试 hook `XOPP_AUTOSAVE_SELFTEST=run` 排一个 job | `AutosaveJob.cpp`;A1 日志 `queued one AutosaveJob` |

@@ -1,5 +1,8 @@
 # 自动保存改造(独立线,代号 A)
 
+> **状态(2026-12-05):A1 已完成。** 有路径文档就地原子覆盖 + `<name>.xopp.bak` 一代备份;
+> 未命名文档仍写 config/cache sidecar;失败回落 sidecar 并只报错一次。A2(空闲防抖)未做。
+
 > 与侧栏/页内目录**完全无关**,改的文件也不重叠。建议作为独立分支推进,
 > 不要和 P2 混在一个提交里,否则 rebase 冲突面会从「3 个文件」扩到「6 个」。
 
@@ -148,3 +151,44 @@ if (写入真文件失败) {
 1. 作为**独立分支** `autosave-inplace` 开发,不混进 P2。
 2. 先做 §4 的 MVP,把 §6 的 8 条测试跑完 —— 尤其是第 8 条(关窗口后文件还在)。
 3. A2(空闲防抖)等 P3 之后再排,因为两者的收益不在同一优先级上。
+---
+
+## 9. A1 实装结果(2026-12-05)
+
+### 9.1 实装行为
+
+- `Document::getFilepath()` 非空 → **in-place**:
+  1. 现有 `<doc>.xopp` 复制到 `<doc>.xopp.bak`(覆盖上一代);
+  2. 写 `<doc>.xopp~`;
+  3. `Util::safeRenameFile(temp, doc)` 原子替换;
+  4. `UndoRedoHandler::documentSaved()` 清 modified flag;
+  5. **不调用** `Control::setLastAutosaveFile(doc)`。
+- 未命名文档 → 仍写 `Util::getAutosaveFilepath()`(config/cache sidecar)。
+- in-place 任一失败(备份/写/rename)→ 回落 sidecar(`.<name>.autosave.xopp` 或 config cache),
+  并保留原始 `.xopp` 不动;错误经静态 `std::atomic<bool>` 只报一次。
+- 写失败时清理 `.xopp~` 临时文件,不留 stray。
+- 测试 hook:`XOPP_AUTOSAVE_SELFTEST=run` 在 ActionDatabase 构造后 ~1.5 s 排入**恰好一个** `AutosaveJob`;
+  正常路径无 debug 行为。
+
+### 9.2 setter 防护
+
+危险点仍是 `Control::deleteLastAutosaveFile()` 无条件 `fs::remove(lastAutosaveFilename)`。
+本轮在**调用点**保证 in-place 分支永不把文档路径交给 setter;sidecar 分支才调用,且调用前再比较
+`sidecar != doc->getFilepath()`。回归测试 8(硬关闭后 `.xopp` 仍存在)已 PASS。
+
+> 说明:09 §3 的「在 `Control::setLastAutosaveFile()` 入口加 guard」需要修改 `Control.cpp`。
+> 本轮上游 edit 约束只允许新增 `AutosaveJob.cpp` 一个文件,因此**没有**改 `Control.cpp`;
+> 防护落在 AutosaveJob 调用点。若后续放宽基线,应在 Control.cpp 补那 3 行 guard。
+
+### 9.3 验收(8 项)
+
+| # | 结果 |
+|---|---|
+| 1 mtime/内容更新、无 `.autosave.xopp` | **PASS**(hash 变化、mtime 更新、sidecar=false、temp=false) |
+| 2 `.xopp.bak` = 上一版 | **PASS**(`bak hash == original before`) |
+| 3 未命名 sidecar | **PASS**(`INetCache/.../autosaves/<pid>.xopp` 存在) |
+| 4 只读回落 | **PASS**(原文件 hash 不变、sidecar 存在、错误 exactly once、无 `.xopp~`) |
+| 5 modified flag 清除 | **PASS**(日志 `documentSaved ... canUndo=0 canRedo=0 isChangedAutosave=0`;未做“先编辑再自动保存”的 GUI 场景) |
+| 6 正常保存后无 stray | **HUMAN**(正常保存触发需 UI;in-place 本身不产生 sidecar/temp) |
+| 7 自动保存后 Ctrl+Z | **HUMAN**(撤销栈在内存;需真实按键确认) |
+| 8 硬关闭后 `.xopp` 存在 | **PASS**(timeout 强制结束后文件存在) |

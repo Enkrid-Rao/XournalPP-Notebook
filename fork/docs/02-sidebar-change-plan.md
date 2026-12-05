@@ -68,13 +68,16 @@ Xournal++ 没有 Markdown 渲染层,`## 标题` 会原样显示成五个字符�
 | 文件 | 改动 | 行数 |
 |---|---|---|
 | `src/core/gui/sidebar/Sidebar.cpp` | include + `initTabs()` 里 `addTab(std::make_unique<SidebarNotebook>(this->control));` | **+2** |
-| `src/core/control/actions/ActionDatabase.cpp` | **P4 放宽**:三个 `GSimpleAction`(`win.apply-heading-1/2/3`)+ 快捷键注册 + 析构清理 | **+60** |
+| `src/core/control/actions/ActionDatabase.cpp` | **P4/P6.3/A1**:三个 `GSimpleAction` + 快捷键 + 析构清理 + missing-target 非模态提示 + A1 测试 hook 调用 | **+114** |
 | `ui/mainmenubar.xml` | **P4 放宽**:`Text Font...` 后三条菜单项(Heading 1/2/3) | **+14** |
+| `src/core/control/jobs/AutosaveJob.cpp` | **A1 新增上游文件**:in-place 原文件 + `.xopp.bak` + sidecar 回落 + 测试 hook | **+136 / -38** |
 | `src/core/control/actions/ActionProperties.h` | 未改:新增 action 需要新 `Action` enum 值,而 `Action.enum.h` 不在本轮允许清单内,故直接在 `ActionDatabase.cpp` 注册 | **0** |
 | `src/core/enums/Action.enum.h` | 未改(生成文件,不允许) | **0** |
 | `src/core/CMakeLists.txt` | **不需要改**:`:4` 是 `file(GLOB_RECURSE xournalpp_sources *.cpp *.h)`,新增 `.cpp` 重跑 `configure.sh` 即被收入 | 0 |
 
-> **P5(2026-12-05)**:上游 edit baseline **不变**(`Sidebar.cpp +2` / `ActionDatabase.cpp +60` / `mainmenubar.xml +14`);P5 只新增文件(8 个 SVG + `NotebookUiState.h/.cpp`)。
+> **P5(2026-12-05)**:P5 只新增文件(8 个 SVG + `NotebookUiState.h/.cpp`);当前上游基线见下方 P6.3/A1 行。
+>
+> **P6.3/A1(2026-12-05)**:`ActionDatabase.cpp` 增至 **+114**,并新增 **`AutosaveJob.cpp` +136/-38**;`Control.cpp` 保持 0(A1 的 setter 防护在调用点)。
 
 ---
 

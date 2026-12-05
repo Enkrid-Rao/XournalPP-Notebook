@@ -13,10 +13,12 @@ outline. The upstream diff is intentionally small and audited as of P4:
 | Upstream file | Added lines | Purpose |
 |---|---:|---|
 | `src/core/gui/sidebar/Sidebar.cpp` | **+2** | include + `addTab(SidebarNotebook)` |
-| `src/core/control/actions/ActionDatabase.cpp` | **+60** | three `win.apply-heading-1/2/3` GSimpleActions, accelerators, shutdown cleanup |
+| `src/core/control/actions/ActionDatabase.cpp` | **+114** | three `win.apply-heading-1/2/3` GSimpleActions, accelerators, shutdown cleanup, P6.3 missing-target hint, A1 test-hook call |
 | `ui/mainmenubar.xml` | **+14** | three menu items next to "Text Font..." |
+| `src/core/control/jobs/AutosaveJob.cpp` | **+136 / -38** | A1 in-place autosave + `.xopp.bak` + sidecar fallback + one-shot test hook |
 | `src/core/control/actions/ActionProperties.h` | **+0** | untouched: `Action.enum.h` is outside the approved edit list, so the actions are registered directly in `ActionDatabase.cpp` instead of adding enum entries |
 | `src/core/enums/Action.enum.h` | **+0** | untouched |
+| `src/core/control/Control.cpp` | **+0** | A1 setter guard is at the AutosaveJob call site; the literal Control.cpp guard was not added to keep this file at 0 |
 | all other upstream files | **+0** | |
 
 New code lives under `src/core/gui/sidebar/notebook/` (`SidebarNotebook`, `NotebookColors`, `NotebookRow`, `NotebookUiState`).
