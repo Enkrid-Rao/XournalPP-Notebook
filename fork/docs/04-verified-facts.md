@@ -1,0 +1,67 @@
+# 已从源码确认的事实(以及未验证清单)
+
+所有结论均来自 **v1.3.8 tag 源码** 或 **已安装二进制/文件**,不是猜测。
+标 ⚠️ 的是需要运行时验证的。
+
+## 侧栏
+
+| 事实 | 出处 |
+|---|---|
+| 侧栏是标签页注册制:`addTab(std::make_unique<X>(control))` | `src/core/gui/sidebar/Sidebar.cpp:38-65` |
+| 图标按钮/tooltip/显隐/宽度全自动生成 | 同上 `initTabs()` |
+| `hasData()` 返回 false 时该标签自动隐藏 | `Sidebar::updateVisibleTabs()` |
+| `AbstractSidebarPage` 纯虚函数:`enableSidebar/disableSidebar/layout/getName/getIconName/hasData/getWidget` | `AbstractSidebarPage.h` |
+| 另有带默认实现的 `setTmpDisabled(bool)`、`selectPageNr(page, pdfPage)` | 同上 |
+| 侧栏监听 `DocumentChangeType` 刷新 | `Sidebar::documentChanged` |
+
+## 页面/图层/背景名
+
+| 事实 | 出处 |
+|---|---|
+| 图层名可选写盘:`if (l->hasName()) layer->setAttrib("name", …)` | `SaveHandler.cpp:163-168` |
+| **背景名对所有背景类型都写**(在类型分派之前调用) | `SaveHandler::visitPage` → `writeBackgroundName` |
+| 背景名读盘 | `LoadHandler.cpp:354-357` |
+| `getDocumentStructure()` 的 `layers[0].name` = 背景名;`layers[i].name` = 图层名 | `luapi_application.h:2464, 2476` |
+| ⚠️ 但随包的 `.def.lua` 与头文件注释**都没写 `name` 字段**(实现有、文档无) | `luapi_application.def.lua` |
+| 图层可见性**从不写盘** | `visitLayer` 只写 `name`;`LoadHandler` 不读 `visible` |
+| `setCurrentLayerName` 无撤销、不置脏 | `LayerController.cpp:437-453` |
+| `setLayerVisibility` 无撤销 | `LayerController.cpp:358-361` |
+| 合并到下一层要求 `layerID >= 2` | `LayerController.cpp:293-299` |
+| 图层改名对话框 `LAYER_RENAME` 未对背景层禁用 | `LayerController::updateActions` 未列它 |
+
+## 滚动/跳转
+
+| 事实 | 出处 |
+|---|---|
+| `Layout::scrollAbs(double x, double y)` / `scrollRelative` | `Layout.h:55, 61` |
+| Lua `app.scrollToPos` 的 `relative` **默认为 true**(与 `scrollToPage` 相反) | `applib_scrollToPos` |
+| `applib_scrollToPos(x,y,false)` → `layout->scrollAbs(x,y)`,与我们要走的路径同一个函数 | 同上 |
+| ⚠️ `scrollAbs` 的坐标原点、是否包含页面偏移 —— **未验证**,P1 加调试输出实测 | — |
+
+## 打开文件
+
+| 事实 | 出处 |
+|---|---|
+| `Control::openFile(fs::path, callback<bool>, int scrollToPage, bool forceOpen)` | `applib_openFile` 实现 |
+
+## 插件系统(旧的插件路线留档)
+
+| 事实 | 出处 |
+|---|---|
+| 运行时是 **Lua 5.5**,`luaL_openlibs` → `io/os/debug` 可用 | `Plugin.cpp:241-244` |
+| `registerUi` 必须在 `initUi` 内调用,否则抛错 | `luapi_application.h:457` |
+| 键名是 `toolbarId`(文档里的 `toolbarID` 是笔误) | `luapi_application.h:473` |
+| 空 `menu` 也会注册一个**空白菜单行**(不判空) | `Plugin::registerMenu` + `populateMenuSection` |
+| `setPlaceholderValue` 对未注册 id 有边界检查,不会崩 | `Plugin.cpp:354-365` |
+| 插件目录 = 配置目录下 `plugins/`,启动时自动创建 | `PluginController.cpp:109` |
+| 二进制中确认存在:v3.8 的 12 个 `layer-*` action、`setCurrentLayerName` 等 | 二进制字符串扫描 |
+
+## ⚠️ 待验证清单
+
+| # | 问题 | 怎么验 | 影响 |
+|---|---|---|---|
+| 1 | `scrollAbs` 的坐标系与页面偏移 | P1 加调试按钮,打印滚动后可见页/偏移 | 跳转准不准 |
+| 2 | 对**背景层**触发 `layer-rename` 是否改名成功 | GUI:选中 Background → 图层 → 重命名 | 旧插件的输入方案(已不关键) |
+| 3 | 中文图层名/标题往返是否完好 | 存盘→重开 | 编码 |
+| 4 | LuaGObject 能否从插件加载(自定义 GTK 面板) | 插件菜单「诊断:GTK 面板」 | 仅影响插件路线,已放弃 |
+| 5 | 运行中执行 `xournalpp file.xopp` 是转交现有窗口还是新进程 | 实测 | 外部启动器体验 |
