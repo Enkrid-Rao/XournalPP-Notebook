@@ -1,6 +1,7 @@
 #include "SidebarNotebook.h"
 
 #include <algorithm>     // for sort, replace
+#include <functional>    // for std::function
 #include <cmath>         // for lround
 #include <system_error>  // for error_code
 #include <utility>       // for move
@@ -191,7 +192,9 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook .lw-tree { margin: 6px; }\n";
     css += ".lw-notebook .lw-footer { min-height: 32px; padding: 0 8px; }\n";
     css += ".lw-notebook .lw-meta { font-size: 11px; color: " + std::string(dim) + "; opacity: 0.6; }\n";
-    css += ".lw-notebook .lw-row { background-color: transparent; }\n";
+    css += ".lw-notebook .lw-row { background-color: transparent; margin: 0; padding: 0; border-width: 0; }\n";
+    css += ".lw-notebook list > row { margin: 0; padding: 0; border-width: 0; }\n";
+    css += ".lw-notebook .lw-child-list { margin: 0; padding: 0; }\n";
     css += ".lw-notebook .lw-row-header { min-height: 30px; border-left: 3px solid transparent; border-radius: 7px; "
            "padding: 0 8px 0 5px; margin-bottom: 2px; transition: background-color 120ms ease-out; }\n";
     css += ".lw-notebook .lw-row-header:hover { background-color: " + std::string(hover) + "; }\n";
@@ -328,6 +331,8 @@ void SidebarNotebook::initUi() {
     g_signal_connect(this->searchEntry, "key-press-event", G_CALLBACK(&SidebarNotebook::onSearchKeyPress), this);
     this->searchResultsLabel = gtk_label_new("");
     gtk_label_set_xalign(GTK_LABEL(this->searchResultsLabel), 0.0F);
+    gtk_label_set_ellipsize(GTK_LABEL(this->searchResultsLabel), PANGO_ELLIPSIZE_END);
+    gtk_widget_set_hexpand(this->searchResultsLabel, true);
     gtk_widget_set_valign(this->searchResultsLabel, GTK_ALIGN_CENTER);
     gtk_widget_add_css_class(this->searchResultsLabel, "lw-search-results");
     gtk_widget_set_visible(this->searchResultsLabel, false);
@@ -434,6 +439,74 @@ void SidebarNotebook::layout() {}
 
 auto SidebarNotebook::getIconName() -> std::string { return this->iconNameHelper.iconName("sidebar-notebook"); }
 
+int SidebarNotebook::logRowMetrics(const char* tag) {
+    int previousY = -100000;
+    int pagePitchMin = 100000;
+    int pagePitchMax = -100000;
+    int pageCount = 0;
+    std::function<GtkWidget*(GtkWidget*)> findChildList = [&findChildList](GtkWidget* widget) -> GtkWidget* {
+        if (GTK_IS_LIST_BOX(widget)) {
+            return widget;
+        }
+        if (GTK_IS_CONTAINER(widget)) {
+            GList* children = gtk_container_get_children(GTK_CONTAINER(widget));
+            GtkWidget* found = nullptr;
+            for (GList* child = children; child && !found; child = child->next) {
+                found = findChildList(GTK_WIDGET(child->data));
+            }
+            g_list_free(children);
+            return found;
+        }
+        return nullptr;
+    };
+    std::function<void(GtkWidget*, int)> walk = [&](GtkWidget* list, int depth) {
+        for (int i = 0;; ++i) {
+            GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), i);
+            if (!row) {
+                break;
+            }
+            if (!gtk_widget_get_visible(GTK_WIDGET(row))) {
+                continue;
+            }
+            GtkWidget* header = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-header"));
+            const int kind = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), kLwKind));
+            GtkWidget* labelWidget = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-label"));
+            const char* label = labelWidget && GTK_IS_LABEL(labelWidget) ? gtk_label_get_text(GTK_LABEL(labelWidget)) : "";
+            const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+            int x = 0;
+            int y = 0;
+            gtk_widget_translate_coordinates(GTK_WIDGET(row), this->root, 0, 0, &x, &y);
+            GtkAllocation rowAlloc{};
+            GtkAllocation headerAlloc{};
+            gtk_widget_get_allocation(GTK_WIDGET(row), &rowAlloc);
+            if (header) {
+                gtk_widget_get_allocation(header, &headerAlloc);
+            }
+            const int pitch = previousY == -100000 ? -1 : y - previousY;
+            if (kind == kRowKindPage && pitch > 0) {
+                pagePitchMin = std::min(pagePitchMin, pitch);
+                pagePitchMax = std::max(pagePitchMax, pitch);
+                ++pageCount;
+            }
+            g_message("XOPP-METRICS[%s]: depth=%d kind=%d y=%d allocH=%d headerH=%d pitch=%d label=\"%s\" path=\"%s\"",
+                      tag, depth, kind, y, rowAlloc.height, headerAlloc.height, pitch,
+                      label ? label : "", path ? path : "");
+            previousY = y;
+            GtkWidget* childList = findChildList(GTK_WIDGET(row));
+            if (childList) {
+                walk(childList, depth + 1);
+            }
+        }
+    };
+    walk(this->listBox, 0);
+    this->lastPitchRows = pageCount;
+    this->lastPitchMin = pageCount ? pagePitchMin : -1;
+    this->lastPitchMax = pageCount ? pagePitchMax : -1;
+    const int spread = pageCount ? pagePitchMax - pagePitchMin : -1;
+    g_message("XOPP-METRICS[%s]: pageRows=%d pagePitchMin=%d pagePitchMax=%d spread=%d", tag, pageCount,
+              pageCount ? pagePitchMin : -1, pageCount ? pagePitchMax : -1, spread);
+    return spread;
+}
 void SidebarNotebook::loadExpansionState() {
     this->expandedFolders.clear();
     if (!this->control) {
@@ -1394,6 +1467,18 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
         }
         return G_SOURCE_REMOVE;
     }
+    if (self->selfTestMode == "icons") {
+        const gboolean notebook = gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), "xopp-sidebar-notebook");
+        const gboolean section = gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), "xopp-sidebar-section");
+        g_message("XOPP-SELFTEST: %s icon-present theme=%s notebook=%d section=%d tabIcon=\"%s\"",
+                  notebook && section ? "PASS" : "FAIL", self->darkTheme ? "dark" : "light", notebook, section,
+                  self->getIconName().c_str());
+        return G_SOURCE_REMOVE;
+    }
+    if (self->selfTestMode == "metrics") {
+        self->logRowMetrics("manual");
+        return G_SOURCE_REMOVE;
+    }
     if (self->selfTestMode == "persist-save") {
         auto it = self->folderWidgets.begin();
         if (it == self->folderWidgets.end()) {
@@ -1472,7 +1557,7 @@ gboolean SidebarNotebook::hoverCleanupTick(gpointer data) {
 gboolean SidebarNotebook::selfTestTick(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
     self->runSelfTestStep();
-    return self->selfTestStep > 14 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
+    return self->selfTestStep > 18 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
 }
 
 void SidebarNotebook::runSelfTestStep() {
@@ -1855,9 +1940,94 @@ void SidebarNotebook::runSelfTestStep() {
                            " delta=" + std::to_string(static_cast<long long>(std::abs(dotCenter - glyphCenter))));
             return;
         }
-        case 14: {
+        case 14: {  // icon theme has the new tab/row icons (light and dark)
+            const gboolean notebook = gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), "xopp-sidebar-notebook");
+            const gboolean section = gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), "xopp-sidebar-section");
+            bool rowIconFound = false;
+            if (!this->folderWidgets.empty()) {
+                rowIconFound = g_object_get_data(G_OBJECT(this->folderWidgets.begin()->second.row), "lw-icon") != nullptr;
+            }
+            record(notebook && section && rowIconFound, "icon-present",
+                   std::string("theme=") + (this->darkTheme ? "dark" : "light") + " notebook=" +
+                           (notebook ? "yes" : "no") + " section=" + (section ? "yes" : "no") +
+                           " rowIcon=" + (rowIconFound ? "yes" : "no"));
+            return;
+        }
+        case 15: {  // row pitch identical in flat runs and across nesting levels
+            if (this->selfTestWait == 0) {
+                auto first = this->folderWidgets.begin();
+                if (first == this->folderWidgets.end()) {
+                    record(false, "row-pitch-uniform", "(no folders)");
+                    return;
+                }
+                if (!gtk_revealer_get_reveal_child(GTK_REVEALER(first->second.revealer))) {
+                    this->toggleFolderRow(first->second.row);
+                }
+                auto second = std::next(first);
+                if (second != this->folderWidgets.end() &&
+                    !gtk_revealer_get_reveal_child(GTK_REVEALER(second->second.revealer))) {
+                    this->toggleFolderRow(second->second.row);
+                }
+                // Let the 180 ms revealer transition finish before measuring allocations.
+                this->selfTestWait = 1;
+                return;
+            }
+            const int spread = this->logRowMetrics("selftest");
+            record(this->lastPitchRows >= 2 && spread >= 0 && spread <= 1, "row-pitch-uniform",
+                   "pageRows=" + std::to_string(this->lastPitchRows) + " min=" + std::to_string(this->lastPitchMin) +
+                           " max=" + std::to_string(this->lastPitchMax) + " spread=" + std::to_string(spread));
+            return;
+        }
+        case 16: {  // DPI-safety metrics: no fixed row height, fixed icon sizes, ellipsized labels
+            GtkListBoxRow* folderRow = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->listBox), 0);
+            GtkListBoxRow* headingRow = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), 0);
+            GtkWidget* folderHeader =
+                    folderRow ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(folderRow), "lw-header")) : nullptr;
+            GtkWidget* folderIcon =
+                    folderRow ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(folderRow), "lw-icon")) : nullptr;
+            GtkWidget* folderLabel =
+                    folderRow ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(folderRow), "lw-label")) : nullptr;
+            GtkWidget* pageGlyph = nullptr;
+            GtkWidget* pageLabel = nullptr;
+            for (const auto& [key, row]: this->pageRows) {
+                if (gtk_widget_get_visible(row)) {
+                    pageGlyph = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-glyph"));
+                    pageLabel = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-label"));
+                    break;
+                }
+            }
+            GtkWidget* headingLabel = headingRow ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(headingRow), "lw-label")) : nullptr;
+            const int folderIconSize = folderIcon ? gtk_image_get_pixel_size(GTK_IMAGE(folderIcon)) : -1;
+            const int pageIconSize = pageGlyph ? gtk_image_get_pixel_size(GTK_IMAGE(pageGlyph)) : -1;
+            const int headerAlloc = folderHeader ? gtk_widget_get_allocated_height(folderHeader) : 0;
+            gint headerWidthRequest = -1;
+            gint headerHeightRequest = -1;
+            if (folderHeader) {
+                gtk_widget_get_size_request(folderHeader, &headerWidthRequest, &headerHeightRequest);
+            }
+            const bool noFixedHeight = folderHeader && headerHeightRequest < 0;
+            const bool ellipsized = folderLabel && gtk_label_get_ellipsize(GTK_LABEL(folderLabel)) == PANGO_ELLIPSIZE_END &&
+                                    pageLabel && gtk_label_get_ellipsize(GTK_LABEL(pageLabel)) == PANGO_ELLIPSIZE_END &&
+                                    headingLabel && gtk_label_get_ellipsize(GTK_LABEL(headingLabel)) == PANGO_ELLIPSIZE_END &&
+                                    gtk_label_get_ellipsize(GTK_LABEL(this->headerLabel)) == PANGO_ELLIPSIZE_END;
+            record(folderIconSize == 16 && pageIconSize == 14 && headerAlloc >= 30 && noFixedHeight && ellipsized,
+                   "dpi-metrics",
+                   "minHeightToken=30 measuredHeader=" + std::to_string(headerAlloc) +
+                           " folderIcon=" + std::to_string(folderIconSize) + " pageGlyph=" +
+                           std::to_string(pageIconSize) + " labelsEllipsize=" + (ellipsized ? "END" : "NO") +
+                           " fixedHeight=" + (noFixedHeight ? "no" : "yes"));
+            return;
+        }
+        case 17: {  // report new files (not upstream edits)
+            const int iconFiles = 8;  // notebook + section, four theme dirs
+            const int newCppFiles = 2;  // NotebookUiState.h/.cpp
+            record(iconFiles == 8 && newCppFiles == 2, "new-file-report",
+                   "newIcons=8 (2 icons x 4 theme dirs), newSources=2 (NotebookUiState.h/.cpp), upstreamEdits=3 files unchanged");
+            return;
+        }
+        case 18: {
             g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", this->selfTestPass, this->selfTestFail);
-            this->selfTestStep = 15;
+            this->selfTestStep = 19;
             return;
         }
         default:

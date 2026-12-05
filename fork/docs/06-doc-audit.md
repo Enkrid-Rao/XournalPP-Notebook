@@ -98,3 +98,24 @@ P2.7/P3 的「上游 diff = Sidebar.cpp +2」口径在 P4 **按批准放宽**,�
 中没有占用。
 
 旧文档中所有「上游 diff = +2」的说法均以本节为准;`07`/`05` 的行为描述不变。
+---
+
+## 5. P5 上游 diff 审计(2026-12-05)
+
+P5 **没有新增任何上游 edit**,基线仍是:
+
+| 上游文件 | 新增 |
+|---|---:|
+| `src/core/gui/sidebar/Sidebar.cpp` | +2 |
+| `src/core/control/actions/ActionDatabase.cpp` | +60 |
+| `ui/mainmenubar.xml` | +14 |
+| 其它上游文件 | 0 |
+
+新增文件(不计入上游 edit):
+- `ui/iconsColor-light/.../xopp-sidebar-notebook.svg`(5 行)
+- `ui/iconsColor-light/.../xopp-sidebar-section.svg`(4 行)
+- 上述 2 个 × dark / Lucide-light / Lucide-dark,共 **8 个 SVG**
+- `src/core/gui/sidebar/notebook/NotebookUiState.h`(38 行)+ `.cpp`(141 行)
+
+P5 的 `NotebookColors` 共享 escaping 抽取与 `SidebarNotebook`/`NotebookRow` 修改都属于**我们自己的新文件**,
+不是上游 edit。因此 README/02 §2 的 +2/+60/+14 计数在 P5 后保持不变。

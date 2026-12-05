@@ -64,6 +64,45 @@
 亮色目录 SVG stroke `#1F2328`,暗色 `#E6EDF3`;24×24 viewBox、stroke-width 1.75、round cap/join。
 GTK icon theme 不解析 `currentColor`,所以颜色写死在每个目录的文件里。P5 的 8 个 SVG 是**新增文件**,
 不计入上游 edit baseline;上游文件新增/修改仍为 0。
+### 1.3c 搜索框与过滤(P5)
+
+| 项 | 实装 |
+|---|---|
+| 控件 | `GtkSearchEntry`,树 header 与树之间 |
+| 尺寸 | CSS `min-height:28px` + `margin:6px 8px`(无固定 height request) |
+| placeholder | `Search notes` |
+| 防抖 | 150 ms;每次输入取消旧 timer,不重建树,只改行可见性 |
+| 语义 | page 按文件名匹配、folder 按目录名匹配(UTF-8 小写 contains);命中页强制祖先 folder 可见且展开;显示 muted `N results`(含 0) |
+| 清除 | GtkSearchEntry clear 按钮 / Esc;清除后 `applyExpansionState()` 恢复搜索前的展开状态 |
+| 键盘 | **Ctrl+Alt+F** 聚焦搜索框(上游 Ctrl+F 已是 Find,不抢);Esc 清空 |
+| 性能 | 320 行实测 **29 ms**(selftest `search-perf`,log `XOPP-SEARCH`) |
+
+### 1.3d 行距与 DPI(P5 实测)
+
+| 项 | 实装/实测 |
+|---|---|
+| 行 pitch | **32 px**(header `min-height:30px` + `margin-bottom:2px`),页面行跨层级(notebook/section 嵌套 vs root)实测 min=max=32,**spread=0** |
+| 原因修复 | GTK 主题给 `list row` 的内边距导致 P3.5 之后仍有 +2~+6 px 不等;现在 `.lw-row` / `list > row` 的 margin/padding/border 全部清零,间距只来自 header 的 2 px |
+| 无固定高度 | header 用 `min-height` + padding;`gtk_widget_get_size_request()` height=-1;工厂不使用 `height_request` |
+| 图标 | folder icon 16 px、page glyph 14 px、chevron 12 px、dot 10/8;selftest `dpi-metrics` 实测并 PASS |
+| 省略 | 所有可变宽 label(`lw-label`、header title、meta、search results)均 `PANGO_ELLIPSIZE_END` |
+| 150% DPI | `GDK_SCALE` 被 Windows GTK3 后端忽略,仍为 HUMAN;布局按 DIP 构造,selftest 记录 min-height/measured height/icon size/ellipsize 供复核 |
+
+### 1.3e 展开状态持久化(P5)
+
+文件:`<Settings::getSettingsFile().parent_path()>/notebook-ui.ini`(与 `notebook-colors.ini` 同目录)
+
+```ini
+[expanded]
+notebooka=1
+notebooka/section1=1
+```
+
+- key = `NotebookColors::normalizeRelativePath()`(root 相对、`/`、Windows 小写)再经**同一个** `NotebookColors::escapeKey()`。
+- 展开/折叠后 500 ms 防抖保存;文档关闭/析构保存;不保存滚动位置。
+- 文件缺失或损坏 → 全折叠,不阻塞树构建。
+- 新文件:`NotebookUiState.h/.cpp`(不计入上游 edit baseline)。
+
 ### 1.4 侧栏配色(语义 token,2026-12-05 P2.7 实装值)
 
 跟随应用亮/暗主题,以字面值写入 CSS(provider 只挂在我们的 widget 上,选择器全部以 `.lw-notebook` 开头):

@@ -119,7 +119,7 @@ auto create(const Spec& spec) -> Widgets {
         gtk_box_append(GTK_BOX(widgets.header), badge);
     }
     g_object_set_data(G_OBJECT(widgets.row), "lw-header", widgets.header);
-    widgets.label = gtk_label_new(spec.label.c_str());
+    g_object_set_data(G_OBJECT(widgets.row), "lw-label", widgets.label = gtk_label_new(spec.label.c_str()));
     gtk_label_set_xalign(GTK_LABEL(widgets.label), 0.0F);
     gtk_label_set_ellipsize(GTK_LABEL(widgets.label), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(widgets.label, true);

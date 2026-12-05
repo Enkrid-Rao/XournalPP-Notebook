@@ -10,6 +10,63 @@
 
 ---
 
+---
+
+## 2026-12-05 — **P5 通过:图标 / 搜索 / 展开持久化 / 行距与 DPI**
+
+### 提交(按逻辑拆分)
+- `2916872` P5.1 dedicated notebook/section icons
+- `d2dfd71` P5.2 notebook search with debounce, shortcuts and result count
+- `75cd035` P5.3 persist expansion state in notebook-ui.ini
+- `P5.4`(本次)uniform row pitch + DPI metrics + selftest instrumentation
+
+### 完成内容
+- **图标**:新增 `xopp-sidebar-notebook.svg` / `xopp-sidebar-section.svg` 于 4 个主题目录(共 8 个新文件);
+  tab 图标改为 `iconName("sidebar-notebook")`;notebook/section 行加 16 px 类型图标,保留色点;page 仍 14 px
+  `text-x-generic-symbolic`。light `#1F2328`,dark `#E6EDF3`,24×24 viewBox / 1.75 stroke。
+- **搜索**:GtkSearchEntry(28 px min-height、6 px 上下 margin、clear button);150 ms 防抖;page 按文件名、
+  folder 按目录名匹配;命中页强制祖先可见+展开;`N results`;清空恢复展开状态。Ctrl+F 已被上游 Find
+  占用,改用 **Ctrl+Alt+F** 聚焦,Esc 清空。320 行实测过滤 **29 ms**。
+- **持久化**:`notebook-ui.ini` `[expanded]` + 共享 `normalizeRelativePath()`/`escapeKey()`;500 ms 防抖保存,
+  文档关闭/析构保存;缺失或损坏→全折叠;不保存滚动位置。
+- **行距/DPI**:实测发现 GTK 主题给 list row 的内边距造成 P3.5 截图里的不等 pitch(34/40/36);
+  清零 `.lw-row`/`list > row` 的 margin/padding/border 后页面行 pitch **32/32/32,spread=0**。
+  header 用 min-height(无固定高度);selftest 记录 header 30 token/实测 32、folder icon 16、page glyph 14、
+  label ellipsize END。
+- **F(标题颜色预设)**:跳过。颜色需要改 `Text` 的 Color,不能走 P4 的 `fontChanged` 单 undo 路径;
+  为不启动文本编辑栈重构,本轮明确不做;07 仍保留预设表供后续。
+
+### selftest 18/18 PASS
+原 14 项(expand/open/refresh/override/reset/jump×2/empty/apply-heading-2/outline/no-target/search×2/centers)
+全部 PASS;新增:
+| case | 结果 |
+|---|---|
+| icon-present | PASS `theme=light notebook=yes section=yes rowIcon=yes`;dark 单独运行 PASS |
+| row-pitch-uniform | PASS `pageRows=3 min=32 max=32 spread=0`(跨嵌套层级) |
+| dpi-metrics | PASS `minHeightToken=30 measuredHeader=32 folderIcon=16 pageGlyph=14 labelsEllipsize=END fixedHeight=no` |
+| new-file-report | PASS `newIcons=8 newSources=2 upstreamEdits=3 files unchanged` |
+| **RESULT** | **pass=18 fail=0** |
+
+两连跑持久化:`persist-save` PASS expanded=2 → `persist-verify` PASS notebook=expanded section=expanded;
+文件内容 `notebooka=1` / `notebooka/section1=1`。搜索性能 320 行 29 ms;all 内 filter 4–5 ms。
+
+### 证据
+`build/evidence/P5-icons-light.png`、`P5-icons-dark.png`、`P5-search-active.png`、`P5-expanded-light.png`、
+`P5-all-selftest.log`、`P5-search-perf.log`、`P5-row-metrics.log`、`P5-icons-dark-selftest.log`、
+`P5-persist-save.log`、`P5-persist-verify.log`。
+
+### 上游 baseline
+**P5 未新增上游 edit**:仍只有 `Sidebar.cpp +2`、`ActionDatabase.cpp +60`、`mainmenubar.xml +14`;
+8 个 SVG + `NotebookUiState.h/.cpp` 是新增文件,单独计数。README/02 §2/06 §5 已写明。
+
+### 仍需 HUMAN
+- 真实鼠标 hover 手感(仍用 `.lw-force-hover` 模拟)。
+- 真实 150% Windows 显示器(本机 GDK_SCALE 被忽略;DPI 构造已有 selftest 数据)。
+- Ctrl+Alt+F 聚焦、真实键盘打字/防抖 cadence、输入法中文。
+- 搜索无结果/超长结果标签观感;右键色菜单。
+
+---
+
 ## 2026-12-05 — **P4 通过:H1/H2/H3 标题动作**
 
 ### 完成内容
@@ -349,7 +406,7 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 - [x] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新(selftest 8/8;截图 `P3-headings.png`)
 - [x] P3.5:侧栏视觉修复(标题对齐、THIS PAGE 区头、header 卡片、统一 2px 间距、hover 伪状态截图)(selftest 9/9;截图 `P3.5-*.png`)
 - [x] P4:H1/H2/H3 一键标题动作(菜单 + 快捷键)(selftest 12/12;截图 `P4-menu.png`;字重/颜色未做)
-- [ ] P5:精修(图标、缩进、CSS、搜索框、展开状态记忆)
+- [x] P5:图标 / 搜索 / 展开持久化 / 行距与 DPI(selftest 18/18;截图 `P5-*.png`)
 
 ## A 线(与侧栏无关,可并行/独立分支)
 

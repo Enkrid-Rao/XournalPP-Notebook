@@ -74,6 +74,7 @@ private:
     void updateHeaderAndFooter();
     void refreshHeadings();
     void scheduleSearch();
+    int logRowMetrics(const char* tag);
     void loadExpansionState();
     void saveExpansionState();
     void scheduleExpansionSave();
@@ -194,6 +195,9 @@ private:
     bool searchActive = false;
     int searchMatchCount = 0;
     int lastSearchMs = 0;
+    int lastPitchMin = -1;
+    int lastPitchMax = -1;
+    int lastPitchRows = 0;
     bool searchTestNotebookExpanded = false;
     bool searchTestSectionExpanded = false;
 };

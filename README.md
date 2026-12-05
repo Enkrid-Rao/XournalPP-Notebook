@@ -19,10 +19,14 @@ outline. The upstream diff is intentionally small and audited as of P4:
 | `src/core/enums/Action.enum.h` | **+0** | untouched |
 | all other upstream files | **+0** | |
 
-New code lives under `src/core/gui/sidebar/notebook/` (`SidebarNotebook`, `NotebookColors`, `NotebookRow`).
+New code lives under `src/core/gui/sidebar/notebook/` (`SidebarNotebook`, `NotebookColors`, `NotebookRow`, `NotebookUiState`).
+
+P5 adds **new files only**: 8 SVG icons under `ui/icons*` (notebook/section × four theme dirs) and 2 sources
+(`NotebookUiState.h/.cpp`); the upstream edit baseline below is **unchanged**.
 The heading actions apply the size (26/20/15) through `Control::fontChanged`: selected text and an open
 text editor are updated as one undoable step, and the default text tool size is updated too. Font weight
 and colour are **not** applied by these actions (`XojFont` only carries name + size).
+
 ## Translations
 
 Would you like to see Xournal++ in your own language? Translators are welcome to contribute to Xournal++.

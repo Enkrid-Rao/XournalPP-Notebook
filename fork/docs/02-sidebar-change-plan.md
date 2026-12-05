@@ -53,12 +53,15 @@ Xournal++ 没有 Markdown 渲染层,`## 标题` 会原样显示成五个字符�
 
 | 文件 | 作用 | 实际行数(P2.5 后) |
 |---|---|---|
-| `src/core/gui/sidebar/notebook/SidebarNotebook.h` | 侧栏标签类声明、树/色点/标题/自测 | **170** |
-| `src/core/gui/sidebar/notebook/SidebarNotebook.cpp` | 树构建、事件、打开/高亮、色点、标题扫描/跳转、自测 | **1500** |
-| `src/core/gui/sidebar/notebook/NotebookRow.h` | 统一行 factory(notebook/section/page/heading) | **54** |
-| `src/core/gui/sidebar/notebook/NotebookRow.cpp` | 行卡片、缩进、badge/chevron/dot/glyph、revealer | **154** |
-| `src/core/gui/sidebar/notebook/NotebookColors.h` | 哈希派生、调色板、INI、对比度模型声明 | **74** |
-| `src/core/gui/sidebar/notebook/NotebookColors.cpp` | FNV-1a、GPL 加载/过滤、覆写存储、对比度校正 | **461** |
+| `src/core/gui/sidebar/notebook/SidebarNotebook.h` | 侧栏标签类声明、树/色点/标题/搜索/持久化/自测 | **203** |
+| `src/core/gui/sidebar/notebook/SidebarNotebook.cpp` | 树构建、事件、打开/高亮、色点、标题、搜索过滤、展开持久化、自测 | **2047** |
+| `src/core/gui/sidebar/notebook/NotebookRow.h` | 统一行 factory(notebook/section/page/heading) | **56** |
+| `src/core/gui/sidebar/notebook/NotebookRow.cpp` | 行卡片、缩进、badge/chevron/dot/glyph/row icon、revealer | **163** |
+| `src/core/gui/sidebar/notebook/NotebookColors.h` | 哈希派生、调色板、INI、对比度、共享 escaping | **79** |
+| `src/core/gui/sidebar/notebook/NotebookColors.cpp` | FNV-1a、GPL 加载/过滤、覆写存储、对比度校正 | **463** |
+| `src/core/gui/sidebar/notebook/NotebookUiState.h/.cpp` | P5 `notebook-ui.ini` 展开状态(复用 normalize+escape) | **38 + 141** |
+| `ui/iconsColor-{light,dark}/.../xopp-sidebar-{notebook,section}.svg` | P5 新增 tab/行图标(每主题 2 个,共 4 个) | **5 + 4 lines** |
+| `ui/iconsLucide-{light,dark}/.../xopp-sidebar-{notebook,section}.svg` | 同上(Lucide 主题) | **5 + 4 lines** |
 
 ### 修改
 
@@ -70,6 +73,8 @@ Xournal++ 没有 Markdown 渲染层,`## 标题` 会原样显示成五个字符�
 | `src/core/control/actions/ActionProperties.h` | 未改:新增 action 需要新 `Action` enum 值,而 `Action.enum.h` 不在本轮允许清单内,故直接在 `ActionDatabase.cpp` 注册 | **0** |
 | `src/core/enums/Action.enum.h` | 未改(生成文件,不允许) | **0** |
 | `src/core/CMakeLists.txt` | **不需要改**:`:4` 是 `file(GLOB_RECURSE xournalpp_sources *.cpp *.h)`,新增 `.cpp` 重跑 `configure.sh` 即被收入 | 0 |
+
+> **P5(2026-12-05)**:上游 edit baseline **不变**(`Sidebar.cpp +2` / `ActionDatabase.cpp +60` / `mainmenubar.xml +14`);P5 只新增文件(8 个 SVG + `NotebookUiState.h/.cpp`)。
 
 ---
 
@@ -147,7 +152,7 @@ addTab(std::make_unique<SidebarNotebook>(this->control));   // 放在 initTabs �
 ```
 
 > ⚠️ **已验证(2026-12-05)**:`"xopp-page"` 在 1.3.8 图标集里**不存在**(只有 `xopp-page-add` / `-delete` / `-spinner` / `-annotated-next`),直接返回它会得到空白按钮。
-> 正确做法:成员 `IconNameHelper`(`control->getSettings()` 构造),`iconName("xxx")` 会拼成 `xopp-xxx` 并回退到 stock 主题;`"sidebar-page-preview"` 对应的 `xopp-sidebar-page-preview.svg` 已确认在 `ui/iconsColor-{light,dark}` 与 `ui/iconsLucide-{light,dark}` 四套里都存在,可直接复用。
+> 正确做法:成员 `IconNameHelper`(`control->getSettings()` 构造),`iconName("xxx")` 会拼成 `xopp-xxx` 并回退到 stock 主题。P1–P4 借用 `"sidebar-page-preview"`;P5 已改为专用 `"sidebar-notebook"`,并在四个主题目录新增 SVG(新文件,不是上游 edit)。
 > 若要专用图标,需新增 `xopp-sidebar-notebook.svg` 并同时补四套主题目录,否则暗色/亮色会缺图。
 
 ---
