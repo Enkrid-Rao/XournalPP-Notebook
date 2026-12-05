@@ -71,6 +71,10 @@ private:
     void updateThemeColors();
     void updateCurrentRow();
     void updateHeaderAndFooter();
+    void refreshHeadings();
+    void jumpToHeading(GtkWidget* row, double* expectedOut = nullptr, double* actualOut = nullptr,
+                       size_t* currentOut = nullptr);
+    void activateRow(GtkWidget* row);
     void openPage(const fs::path& path);
     fs::path currentDocumentPath() const;
     auto folderRelativeKey(const fs::path& folder) const -> std::string;
@@ -85,6 +89,7 @@ private:
     void toggleFolderRow(GtkWidget* row);
     void showFolderMenu(GtkWidget* row, GdkEventButton* event);
     void changeColorFor(const fs::path& folder, ColorU8 currentColor);
+    void applyManualOverride(const fs::path& folder, ColorU8 color);
     void resetColorFor(const fs::path& folder);
 
     static std::vector<fs::path> listSubdirectories(const fs::path& dir);
@@ -98,7 +103,8 @@ private:
     static void onResetColorActivated(GtkMenuItem* item, SidebarNotebook* self);
 
     static gboolean selfTestTick(gpointer data);
-    void runSelfTest();
+    static gboolean selfTestStart(gpointer data);
+    void runSelfTestStep();
 
 private:
     GtkWidget* root = nullptr;
@@ -147,6 +153,15 @@ private:
     bool rebuilding = false;
     bool treeCollapsed = false;
 
-    /// Env-driven self-test (P2.7/P3); never runs without XOPP_NOTEBOOK_SELFTEST.
+    /// Env-driven self-test (P3); never runs without XOPP_NOTEBOOK_SELFTEST.
     std::string selfTestMode;
+    int selfTestStep = 0;
+    int selfTestWait = 0;
+    int selfTestPass = 0;
+    int selfTestFail = 0;
+    fs::path selfTestPagePath;
+    fs::path selfTestFolderPath;
+    size_t selfTestHeadingPage = 0;
+    bool sideEffectLogged = false;
+    bool jumpingToHeading = false;
 };

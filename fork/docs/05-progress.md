@@ -4,6 +4,46 @@
 
 ---
 
+---
+
+## 2026-12-05 — **P3 通过:页内标题 + 按 y 跳转**
+
+### 完成内容
+- 只扫当前页文字元素:字号 25..<27 / 19..<21 / 14..<16 → H1/H2/H3;过滤空/全空白、多行、>120 UTF-8 字符。
+- 标题行复用 `NotebookRow` factory(Kind::Heading),缩进 28/42/56、字重 700/600/500;树下方「This page」区,
+  无标题时显示 muted「No headings on this page」。
+- 跳转:复制 heading 的 page/y → `control->firePageSelected(pageNo)`(Control 无 setCurrentPage,
+  这是 XournalView 更新 currentPage 的同一通知路径)→ `scrollAbs(currentX, view->getY()+y*zoom)`;
+  不把当前页强行拉回,邻居副作用只记一次日志。
+- 刷新:pageSelected / pageChanged / documentChanged / 手动刷新 / 每次树重建后都调用 `refreshHeadings()`。
+- `XOPP_NOTEBOOK_SELFTEST=all` 全用例,跑真实 handler 路径(展开/打开/刷新/覆盖/重置/跳转/空状态),无对话框。
+
+### 自测结果(8/8 PASS)
+| case | 结果 |
+|---|---|
+| expand-collapse | PASS `before=expanded after=collapsed` |
+| row-activate(openFile) | PASS 打开 `NotebookA/Section1/openme.xopp` |
+| refresh | PASS `rows=3->3 folders=2 pages=3` |
+| color-override | PASS `notebooka=#123456` |
+| color-reset | PASS 移除 |
+| heading-jump zoom1 | PASS `targetY=897 actualY=897 currentPage=1 (target)` |
+| heading-jump zoom1.5 | PASS `targetY=2113 actualY=2113 currentPage=2 (neighbour)`;副作用日志恰好一次 |
+| empty-heading-state | PASS `rows=0 emptyLabelVisible=yes` |
+| **RESULT** | **pass=8 fail=0** |
+
+### 证据
+`build/evidence/P3-headings.png`、`P3-run.log`(无 Missing/CRITICAL)、`P3-selftest.log`。
+
+### 仍需 HUMAN
+- 标题行单击/双击跳转的节奏与动画手感(selftest 走代码路径,不是鼠标)。
+- 悬停/选中/暗色观感、右键色菜单、150% DPI(P2.7 已列出)。
+- 标题区与长标题省略的观感(截图仅 light)。
+
+### 下一个卡点
+P4:H1/H2/H3 一键套用标题样式(字号+字重+颜色预设,判定仍只看字号)。
+
+---
+
 ## 2026-12-05 — **P2.7 通过:行卡片系统**
 
 ### 完成内容
@@ -242,7 +282,7 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 - [x] P2:文件树(笔记本/分区/页面)+ 双击打开 + 当前文件高亮(截图 `build/evidence/P2-notebook-tree.png`;交互待人工复核)
 - [x] P2.5:自动配色(笔记本/分区色点、哈希派生 + INI 仅存手动覆盖、手动改色)(截图 `P2.5-colors.png`;右键对话框待人工)
 - [x] P2.7:行卡片系统(header/footer、卡片、选中覆盖、暗色、长名省略)(截图 `P2.7-*.png`;hover/150% 需人工)
-- [ ] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新
+- [x] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新(selftest 8/8;截图 `P3-headings.png`)\n- [ ] P4:H1/H2/H3 一键标题样式动作
 - [ ] P4:H1/H2/H3 一键设字号的动作(工具栏/菜单)
 - [ ] P5:精修(图标、缩进、CSS、搜索框、展开状态记忆)
 

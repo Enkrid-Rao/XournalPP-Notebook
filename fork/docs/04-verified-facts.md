@@ -128,6 +128,18 @@
 | GLib 2.90 **没有** `g_key_file_escape_string()/unescape`;改用最小百分号转义 | `/ucrt64/include/glib-2.0/glib/gkeyfile.h`;02 §5.5 |
 | root 级 `.xopp` 现在可见且为当前文档时高亮 | 日志 `highlighted current page "...current.xopp"`;截图 |
 
+## P3 页内标题(2026-12-05)
+
+| 事实 | 证据 |
+|---|---|
+| 标题只看字号:25≤size<27 → H1,19≤size<21 → H2,14≤size<16 → H3 | 代码 `headingLevelForFontSize()`;测试文档 26/20/15 全部识别,12pt 正文被过滤 |
+| 只扫当前页;过滤空/全空白、CR/LF 多行、UTF-8 字符数 > 120 | `refreshHeadings()`;测试 fixture page0 仅 12pt → empty state PASS |
+| 标题行复用同一个 `NotebookRow` factory(Kind::Heading),缩进 28/42/56,字重 700/600/500 | 截图 `build/evidence/P3-headings.png` |
+| 跳转目标 = `pageView->getY() + textY * zoom`,再被 adjustment 夹取 | self-test:zoom1 targetY=897 actualY=897;zoom1.5 targetY=2113 actualY=2113 |
+| `Control` 没有 `setCurrentPage()`;用 `control->firePageSelected(pageNo)` 更新 currentPage(与 XournalView 同一通知路径)再 scrollAbs | `Control.h:232-233`;`XournalView::pageSelected` |
+| scrollAbs 的当前页副作用可复现:zoom1.5 跳 page1 的 y=600 → currentPage=2(邻居),代码只记一次日志、不强行拉回 | `XOPP-HEADINGS: scroll side effect` |
+| 刷新:pageSelected / pageChanged / documentChanged 重建 / 手动刷新 / 每次树重建后 | `refreshHeadings()` 调用点;self-test refresh PASS |
+| `XOPP_NOTEBOOK_SELFTEST=all` 8/8 PASS | `build/evidence/P3-selftest.log` |
 ## 插件系统(旧的插件路线留档)
 
 | 事实 | 出处 |

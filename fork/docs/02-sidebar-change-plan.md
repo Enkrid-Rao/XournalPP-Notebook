@@ -181,21 +181,25 @@ control->openFile(fs::path(path), [](bool ok) { /* 回调 */ }, 0, /*forceOpen=*
 ### 扫描
 
 ```cpp
+// P3 实装(2026-12-05):只扫当前页。字号区间 25..<27 / 19..<21 / 14..<16(H1/H2/H3)。
+// 过滤:空/全空白、含 CR/LF、UTF-8 字符数 > 120。按 Text::getY() 排序。
 for (const Layer* layer : page->getLayersView()) {
     for (const auto& e : layer->getElementsView()) {
         if (e->getType() != ELEMENT_TEXT) continue;
-        const auto* t = static_cast<const Text*>(e.get());
-        const double size = t->getFontSize();
-        int level = HeadingModel::levelForSize(size);   // 26→1, 20→2, 15→3, else 0
+        const auto* t = static_cast<const Text*>(e);
+        const int level = headingLevelForFontSize(t->getFontSize());
         if (level == 0) continue;
-        std::string s = t->getText();
-        if (s.empty() || s.size() > 120 || s.find('\n') != std::string::npos) continue;
-        headings.push_back({level, t->getY(), s});
+        const std::string& s = t->getText();
+        if (s.empty() || s.find('\n') != std::string::npos || s.find('\r') != std::string::npos ||
+            StringUtils::trim(s).empty() || g_utf8_strlen(s.c_str(), -1) > 120) continue;
+        entries.push_back({t->getY(), level, s});
     }
 }
-std::sort(headings.begin(), headings.end(),
-          [](auto& a, auto& b) { return a.y < b.y; });
+std::sort(entries.begin(), entries.end(), [](auto& a, auto& b) { return a.y < b.y; });
 ```
+
+> 行由同一个 `NotebookRow` factory 的 `Kind::Heading` 变体生成(缩进 28/42/56,字重 700/600/500);
+> 标题区 header 为「This page」,无标题时显示 muted「No headings on this page」。
 
 ### 跳转
 
@@ -213,7 +217,7 @@ layout->scrollAbs(x, view->getY() + t->getY() * xournal->getZoom());
 > 目标页内的 `Text::getY()` 必须先乘 zoom、再加该页视图的 `getY()`。
 > 两个约束:① 目标接近文档末尾时会被 GtkAdjustment 夹到 `upper − pageSize`,无法精确到顶;
 > ② `scrollAbs` 会按「可见面积最大页」间接改当前页 —— 目标页标题靠下时 current 可能变成下一页;
-> P3 若要求「当前页仍是目标页」,需要在跳转后另行保持/恢复页码(API 待 P3 确认,不要凭空发明)。
+> P3 **不**强行恢复目标页:实测 zoom1.5 跳到页内靠下标题时 current 会变成下一页,这是 `scrollAbs` 的正常语义;只记一次日志,侧栏高亮跟随文档真实当前页。\n> `Control` 没有 `setCurrentPage()`;P3 用 `control->firePageSelected(pageNo)`(与 XournalView 更新 currentPage 同一通知路径)再 `scrollAbs`。
 
 ### 实时刷新
 

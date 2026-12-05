@@ -8,10 +8,17 @@
 
 #include "control/Control.h"                        // for Control
 #include "control/settings/Settings.h"              // for Settings
+#include "control/zoom/ZoomControl.h"                // for ZoomControl::setZoom
+#include "gui/Layout.h"                             // for Layout::scrollAbs
 #include "gui/MainWindow.h"                         // for MainWindow::isDarkTheme
-#include "gui/sidebar/Sidebar.h"                     // for Sidebar::setSelectedTab
+#include "gui/PageView.h"                           // for XojPageView
+#include "gui/XournalView.h"                        // for XournalView
+#include "gui/sidebar/Sidebar.h"                    // for Sidebar::setSelectedTab
 #include "gui/sidebar/notebook/NotebookRow.h"       // for NotebookRow
 #include "model/Document.h"                         // for Document
+#include "model/Layer.h"                            // for Layer
+#include "model/Text.h"                             // for Text
+#include "model/XojPage.h"                          // for XojPage
 #include "util/PathUtil.h"                          // for getBuiltInPaletteDirectoryPath
 #include "util/StringUtils.h"                       // for char_cast
 #include "util/gtk4_helper.h"                       // for gtk_box_append, ...
@@ -23,6 +30,8 @@ namespace {
 constexpr int kMaxEntriesPerDirectory = 500;
 constexpr guint kExpandDurationMs = 180;
 constexpr guint kCollapseDurationMs = 140;
+constexpr int kMaxHeadingChars = 120;
+constexpr int kHeadingIndent[3] = {28, 42, 56};
 
 constexpr const char* kLwPath = "lw-path";
 constexpr const char* kLwKind = "lw-kind";
@@ -30,8 +39,29 @@ constexpr const char* kLwList = "lw-list";
 constexpr const char* kLwRevealer = "lw-revealer";
 constexpr const char* kLwColor = "lw-color";
 constexpr const char* kLwCurrentDotClass = "lw-current-dot-class";
+constexpr const char* kLwHeading = "lw-heading";
 constexpr int kRowKindFolder = 1;
 constexpr int kRowKindPage = 2;
+constexpr int kRowKindHeading = 3;
+
+struct HeadingJump {
+    double y = 0;
+    size_t page = 0;
+};
+
+/// Heading levels are size-only (07 §1.2): 26/20/15 pt, with the ranges from 02 §1.1.
+auto headingLevelForFontSize(double size) -> int {
+    if (size >= 25.0 && size < 27.0) {
+        return 1;
+    }
+    if (size >= 19.0 && size < 21.0) {
+        return 2;
+    }
+    if (size >= 14.0 && size < 16.0) {
+        return 3;
+    }
+    return 0;
+}
 
 auto fileNameUtf8(const fs::path& path) -> std::string {
     return std::string(char_cast(path.filename().u8string()));
@@ -201,7 +231,7 @@ SidebarNotebook::SidebarNotebook(Control* control):
 
     if (const char* mode = g_getenv("XOPP_NOTEBOOK_SELFTEST"); mode && *mode) {
         this->selfTestMode = mode;
-        g_timeout_add(1500, &SidebarNotebook::selfTestTick, this);
+        g_timeout_add(1500, &SidebarNotebook::selfTestStart, this);
     }
 }
 
@@ -364,9 +394,14 @@ void SidebarNotebook::documentChanged(DocumentChangeType type) {
     }
 }
 
-void SidebarNotebook::pageSelected(size_t) { this->updateCurrentRow(); }
+void SidebarNotebook::pageSelected(size_t) {
+    this->updateCurrentRow();
+    if (!this->jumpingToHeading) {
+        this->refreshHeadings();
+    }
+}
 
-void SidebarNotebook::pageChanged(size_t) {}
+void SidebarNotebook::pageChanged(size_t) { this->refreshHeadings(); }
 
 auto SidebarNotebook::currentDocumentPath() const -> fs::path {
     Document* doc = this->control ? this->control->getDocument() : nullptr;
@@ -420,6 +455,7 @@ void SidebarNotebook::rebuild() {
     this->updateHeaderAndFooter();
     this->setTreeVisible(true);
     this->updateCurrentRow();
+    this->refreshHeadings();
 
     this->rebuilding = false;
 }
@@ -712,8 +748,9 @@ void SidebarNotebook::setTreeVisible(bool visible) {
     gtk_widget_set_visible(this->footer, visible);
     if (visible) {
         gtk_widget_set_visible(this->content, !this->treeCollapsed);
+    } else {
+        gtk_widget_set_visible(this->headingSection, false);
     }
-    gtk_widget_set_visible(this->headingSection, false);  // P3 owns it
 }
 
 void SidebarNotebook::setTreeCollapsed(bool collapsed) {
@@ -761,6 +798,164 @@ void SidebarNotebook::updateCurrentRow() {
     gtk_list_box_select_row(GTK_LIST_BOX(list), GTK_LIST_BOX_ROW(it->second));
     this->selectedRow = it->second;
     g_message("XOPP-NOTEBOOK: highlighted current page \"%s\"", key.c_str());
+}
+
+void SidebarNotebook::refreshHeadings() {
+    if (!this->headingList || !this->headingSection) {
+        return;
+    }
+    while (GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), 0)) {
+        gtk_container_remove(GTK_CONTAINER(this->headingList), GTK_WIDGET(row));
+    }
+
+    Document* doc = this->control ? this->control->getDocument() : nullptr;
+    if (!doc) {
+        gtk_widget_set_visible(this->headingSection, false);
+        return;
+    }
+
+    struct Entry {
+        double y;
+        int level;
+        std::string text;
+    };
+    std::vector<Entry> entries;
+    size_t pageNo = 0;
+
+    doc->lock_shared();
+    pageNo = this->control->getCurrentPageNo();
+    const size_t pageCount = doc->getPageCount();
+    PageRef page = pageNo < pageCount ? doc->getPage(pageNo) : nullptr;
+    if (page) {
+        for (const Layer* layer: page->getLayersView()) {
+            for (const auto& e: layer->getElementsView()) {
+                if (e->getType() != ELEMENT_TEXT) {
+                    continue;
+                }
+                const auto* text = static_cast<const Text*>(e);
+                const int level = headingLevelForFontSize(text->getFontSize());
+                if (level == 0) {
+                    continue;
+                }
+                const std::string& content = text->getText();
+                if (content.empty() || content.find('\n') != std::string::npos ||
+                    content.find('\r') != std::string::npos || StringUtils::trim(content).empty() ||
+                    g_utf8_strlen(content.c_str(), -1) > kMaxHeadingChars) {
+                    continue;
+                }
+                entries.push_back({text->getY(), level, content});
+            }
+        }
+    }
+    doc->unlock_shared();
+
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.y < b.y; });
+
+    for (const Entry& entry: entries) {
+        NotebookRow::Spec spec;
+        spec.kind = NotebookRow::Kind::Heading;
+        spec.label = entry.text;
+        spec.tooltip = entry.text;
+        spec.indent = kHeadingIndent[entry.level - 1];
+        spec.headingLevel = entry.level;
+        NotebookRow::Widgets widgets = NotebookRow::create(spec);
+        g_object_set_data(G_OBJECT(widgets.row), kLwKind, GINT_TO_POINTER(kRowKindHeading));
+        g_object_set_data_full(G_OBJECT(widgets.row), kLwHeading, new HeadingJump{entry.y, pageNo},
+                               [](gpointer data) { delete static_cast<HeadingJump*>(data); });
+        this->attachThemeProvider(widgets.row);
+        gtk_list_box_append(GTK_LIST_BOX(this->headingList), widgets.row);
+    }
+
+    gtk_widget_set_visible(this->headingList, !entries.empty());
+    gtk_widget_set_visible(this->headingEmpty, entries.empty());
+    gtk_widget_set_visible(this->headingSection, true);
+    if (!entries.empty()) {
+        gtk_widget_show_all(this->headingList);
+    }
+    gtk_widget_set_visible(this->content, !this->treeCollapsed);
+}
+void SidebarNotebook::jumpToHeading(GtkWidget* row, double* expectedOut, double* actualOut, size_t* currentOut) {
+    auto* heading = static_cast<HeadingJump*>(g_object_get_data(G_OBJECT(row), kLwHeading));
+    if (!heading) {
+        return;
+    }
+    // Copy before firePageSelected(): that notifies pageSelected, which rebuilds the heading rows.
+    const size_t pageNo = heading->page;
+    const double textY = heading->y;
+
+    XournalView* xournal = this->control->getWindow() ? this->control->getWindow()->getXournal() : nullptr;
+    Layout* layout = xournal ? xournal->getLayout() : nullptr;
+    Document* doc = this->control->getDocument();
+    if (!layout || !doc) {
+        return;
+    }
+    doc->lock_shared();
+    const size_t pageCount = doc->getPageCount();
+    doc->unlock_shared();
+    if (pageNo >= pageCount) {
+        return;
+    }
+
+    // There is no Control::setCurrentPage(); firePageSelected() is the same notification path
+    // XournalView uses to set its current page (04 fact), without scrolling.
+    this->jumpingToHeading = true;
+    this->control->firePageSelected(pageNo);
+
+    XojPageView* view = xournal->getViewFor(pageNo);
+    if (!view) {
+        this->jumpingToHeading = false;
+        return;
+    }
+    const double zoom = xournal->getZoom();
+    const double expected = view->getY() + textY * zoom;
+    layout->scrollAbs(layout->getVisibleRect().x, expected);
+    const double actual = layout->getVisibleRect().y;
+    const size_t current = this->control->getCurrentPageNo();
+    this->jumpingToHeading = false;
+
+    g_message("XOPP-HEADINGS: jump page=%zu textY=%.3f zoom=%.3f targetY=%.3f actualY=%.3f currentPage=%zu", pageNo,
+              textY, zoom, expected, actual, current);
+    if (current != pageNo) {
+        if (!this->sideEffectLogged) {
+            this->sideEffectLogged = true;
+            g_message("XOPP-HEADINGS: scroll side effect: current page became neighbour %zu (target %zu); "
+                      "not forcing it back",
+                      current, pageNo);
+        }
+    }
+
+    if (expectedOut) {
+        *expectedOut = expected;
+    }
+    if (actualOut) {
+        *actualOut = actual;
+    }
+    if (currentOut) {
+        *currentOut = current;
+    }
+
+    // Deleting the activated row from inside its row-activated signal is unsafe; defer.
+    g_idle_add(
+            [](gpointer data) -> gboolean {
+                static_cast<SidebarNotebook*>(data)->refreshHeadings();
+                return G_SOURCE_REMOVE;
+            },
+            this);
+}
+
+void SidebarNotebook::activateRow(GtkWidget* row) {
+    if (!row) {
+        return;
+    }
+    const int kind = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), kLwKind));
+    if (kind == kRowKindPage) {
+        const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+        if (path) {
+            this->openPage(fs::path(xoj::util::utf8(std::string(path))));
+        }
+    } else if (kind == kRowKindHeading) {
+        this->jumpToHeading(row);
+    }
 }
 
 void SidebarNotebook::toggleFolderRow(GtkWidget* row) {
@@ -814,13 +1009,19 @@ void SidebarNotebook::changeColorFor(const fs::path& folder, ColorU8 currentColo
     const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
     if (response == GTK_RESPONSE_OK) {
         gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(dialog), &current);
-        const std::string relativeKey = this->folderRelativeKey(folder);
-        const bool saved = this->colors->setOverride(relativeKey, Util::GdkRGBA_to_rgb(current));
-        g_message("XOPP-COLORS: manual override \"%s\" saved=%d", relativeKey.c_str(), saved ? 1 : 0);
-        this->rebuild();
+        this->applyManualOverride(folder, Util::GdkRGBA_to_rgb(current));
     }
 
     gtk_widget_destroy(dialog);
+}
+
+void SidebarNotebook::applyManualOverride(const fs::path& folder, ColorU8 color) {
+    // Shared by the "Change color…" dialog and the self-test.
+    const std::string relativeKey = this->folderRelativeKey(folder);
+    const bool saved = this->colors->setOverride(relativeKey, color);
+    g_message("XOPP-COLORS: manual override \"%s\"=%s saved=%d", relativeKey.c_str(),
+              NotebookColors::colorToHex(color).c_str(), saved ? 1 : 0);
+    this->rebuild();
 }
 
 void SidebarNotebook::resetColorFor(const fs::path& folder) {
@@ -863,14 +1064,7 @@ gboolean SidebarNotebook::onRowButtonPress(GtkWidget* row, GdkEventButton* event
 }
 
 void SidebarNotebook::onRowActivated(GtkListBox*, GtkListBoxRow* row, SidebarNotebook* self) {
-    const int kind = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), kLwKind));
-    if (kind != kRowKindPage) {
-        return;
-    }
-    const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
-    if (path) {
-        self->openPage(fs::path(xoj::util::utf8(std::string(path))));
-    }
+    self->activateRow(GTK_WIDGET(row));
 }
 
 void SidebarNotebook::onRefreshClicked(GtkButton*, SidebarNotebook* self) { self->rebuild(); }
@@ -896,25 +1090,205 @@ void SidebarNotebook::onChangeColorActivated(GtkMenuItem* item, SidebarNotebook*
     self->changeColorFor(fs::path(xoj::util::utf8(std::string(path))), Util::GdkRGBA_to_rgb(rgba));
 }
 
-gboolean SidebarNotebook::selfTestTick(gpointer data) {
+gboolean SidebarNotebook::selfTestStart(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
-    self->runSelfTest();
+    if (self->selfTestMode == "othertab") {
+        if (self->control->getSidebar()) {
+            self->control->getSidebar()->setSelectedTab(2);  // Page Preview tab
+            g_message("XOPP-SELFTEST: switched sidebar to tab 2 (Page Preview)");
+        }
+        return G_SOURCE_REMOVE;
+    }
+    if (self->selfTestMode != "all") {
+        g_message("XOPP-SELFTEST: unknown mode \"%s\"", self->selfTestMode.c_str());
+        return G_SOURCE_REMOVE;
+    }
+
+    self->selfTestPagePath = self->workspaceRoot / "NotebookA" / "Section1" / "openme.xopp";
+    const std::vector<fs::path> folders = listSubdirectories(self->workspaceRoot);
+    if (!folders.empty()) {
+        self->selfTestFolderPath = folders.front();
+    }
+    g_message("XOPP-SELFTEST: START mode=all root=\"%s\" page=\"%s\" folder=\"%s\"",
+              absoluteUtf8(self->workspaceRoot).c_str(), absoluteUtf8(self->selfTestPagePath).c_str(),
+              absoluteUtf8(self->selfTestFolderPath).c_str());
+    g_timeout_add(400, &SidebarNotebook::selfTestTick, self);
     return G_SOURCE_REMOVE;
 }
 
-void SidebarNotebook::runSelfTest() {
-    // P2.7 scaffold: tab switching for the "other sidebar tabs are unchanged" screenshot.
-    // P3 extends this with PASS/FAIL interaction cases.
-    if (this->selfTestMode == "othertab") {
-        if (this->control->getSidebar()) {
-            this->control->getSidebar()->setSelectedTab(2);  // Page Preview tab
-            g_message("XOPP-SELFTEST: switched sidebar to tab 2 (Page Preview)");
-        }
-        return;
-    }
-    g_message("XOPP-SELFTEST: unknown mode \"%s\"", this->selfTestMode.c_str());
+gboolean SidebarNotebook::selfTestTick(gpointer data) {
+    auto* self = static_cast<SidebarNotebook*>(data);
+    self->runSelfTestStep();
+    return self->selfTestStep > 8 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
 }
 
+void SidebarNotebook::runSelfTestStep() {
+    const auto record = [this](bool pass, const char* name, const std::string& detail) {
+        if (pass) {
+            ++this->selfTestPass;
+        } else {
+            ++this->selfTestFail;
+        }
+        g_message("XOPP-SELFTEST: %s %s %s", pass ? "PASS" : "FAIL", name, detail.c_str());
+        ++this->selfTestStep;
+        this->selfTestWait = 0;
+    };
+
+    switch (this->selfTestStep) {
+        case 0: {  // expand-collapse
+            GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->listBox), 0);
+            if (!row) {
+                record(false, "expand-collapse", "(no folder row)");
+                return;
+            }
+            GtkWidget* revealer = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), kLwRevealer));
+            if (!revealer) {
+                record(false, "expand-collapse", "(no revealer)");
+                return;
+            }
+            const bool before = gtk_revealer_get_reveal_child(GTK_REVEALER(revealer)) != FALSE;
+            this->toggleFolderRow(GTK_WIDGET(row));
+            const bool after = gtk_revealer_get_reveal_child(GTK_REVEALER(revealer)) != FALSE;
+            record(before != after, "expand-collapse",
+                   std::string("before=") + (before ? "expanded" : "collapsed") + " after=" +
+                           (after ? "expanded" : "collapsed"));
+            return;
+        }
+        case 1: {  // row-activate (openFile)
+            if (this->selfTestWait == 0) {
+                const auto it = this->pageRows.find(pathKey(this->selfTestPagePath));
+                if (it == this->pageRows.end()) {
+                    record(false, "row-activate", "(target page row not in tree)");
+                    return;
+                }
+                this->activateRow(it->second);
+                this->selfTestWait = 1;
+                return;
+            }
+            if (pathKey(this->currentDocumentPath()) == pathKey(this->selfTestPagePath)) {
+                record(true, "row-activate", "opened \"" + absoluteUtf8(this->selfTestPagePath) + "\"");
+            } else if (++this->selfTestWait > 25) {
+                record(false, "row-activate", "document did not change within timeout");
+            }
+            return;
+        }
+        case 2: {  // refresh
+            const size_t before = this->pageRows.size();
+            this->rebuild();  // exactly what the refresh button calls
+            const size_t after = this->pageRows.size();
+            record(after > 0 && after == before, "refresh",
+                   "rows=" + std::to_string(before) + "->" + std::to_string(after) +
+                           " folders=" + std::to_string(this->folderCount) +
+                           " pages=" + std::to_string(this->pageCount));
+            return;
+        }
+        case 3: {  // color-override (same applyManualOverride as the dialog)
+            if (this->selfTestFolderPath.empty()) {
+                record(false, "color-override", "(no folder)");
+                return;
+            }
+            this->applyManualOverride(this->selfTestFolderPath, ColorU8{0x12, 0x34, 0x56});
+            const std::string rel = this->folderRelativeKey(this->selfTestFolderPath);
+            record(this->colors->hasOverride(rel), "color-override", "\"" + rel + "\"=#123456");
+            return;
+        }
+        case 4: {  // color-reset (same path as the context menu reset)
+            if (this->selfTestFolderPath.empty()) {
+                record(false, "color-reset", "(no folder)");
+                return;
+            }
+            const std::string rel = this->folderRelativeKey(this->selfTestFolderPath);
+            this->resetColorFor(this->selfTestFolderPath);
+            record(!this->colors->hasOverride(rel), "color-reset", "\"" + rel + "\" removed");
+            return;
+        }
+        case 5: {  // heading-jump at the current zoom
+            if (this->selfTestWait == 0) {
+                this->control->firePageSelected(1);
+                this->selfTestWait = 1;
+                return;
+            }
+            if (this->selfTestWait == 1) {
+                this->refreshHeadings();
+            }
+            GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), 0);
+            if (!row) {
+                record(false, "heading-jump-zoom1", "(no heading row on page 1)");
+                return;
+            }
+            double expected = 0;
+            double actual = 0;
+            size_t current = 0;
+            this->jumpToHeading(GTK_WIDGET(row), &expected, &actual, &current);
+            const bool pass = std::abs(actual - expected) <= 1.0;
+            record(pass, "heading-jump-zoom1",
+                   "targetY=" + std::to_string(static_cast<long long>(expected)) +
+                           " actualY=" + std::to_string(static_cast<long long>(actual)) +
+                           " currentPage=" + std::to_string(current) +
+                           (current == 1 ? " (target)" : " (neighbour)"));
+            return;
+        }
+        case 6: {  // heading-jump at 150% zoom, last heading (expects the neighbour side effect)
+            if (this->selfTestWait == 0) {
+                this->control->getZoomControl()->setZoom(1.5);
+                this->selfTestWait = 1;
+                return;
+            }
+            if (this->selfTestWait == 1) {
+                this->refreshHeadings();
+                this->selfTestWait = 2;
+                return;
+            }
+            const int rowCount = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), 0) ? 1 : 0;
+            const int lastIndex = rowCount ? [this]() {
+                int count = 0;
+                while (gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), count)) {
+                    ++count;
+                }
+                return count - 1;
+            }() : -1;
+            GtkListBoxRow* row = lastIndex >= 0
+                                          ? gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), lastIndex)
+                                          : nullptr;
+            if (!row) {
+                record(false, "heading-jump-zoom1.5", "(no heading row on page 1)");
+                return;
+            }
+            double expected = 0;
+            double actual = 0;
+            size_t current = 0;
+            this->jumpToHeading(GTK_WIDGET(row), &expected, &actual, &current);
+            const bool pass = std::abs(actual - expected) <= 1.0;
+            record(pass, "heading-jump-zoom1.5",
+                   "targetY=" + std::to_string(static_cast<long long>(expected)) +
+                           " actualY=" + std::to_string(static_cast<long long>(actual)) +
+                           " currentPage=" + std::to_string(current) +
+                           (current == 1 ? " (target)" : " (neighbour)"));
+            return;
+        }
+        case 7: {  // empty-heading-state
+            if (this->selfTestWait == 0) {
+                this->control->firePageSelected(0);
+                this->selfTestWait = 1;
+                return;
+            }
+            const bool empty = gtk_list_box_get_row_at_index(GTK_LIST_BOX(this->headingList), 0) == nullptr;
+            const bool labelVisible = gtk_widget_get_visible(this->headingEmpty) != FALSE;
+            record(empty && labelVisible, "empty-heading-state",
+                   std::string("rows=") + (empty ? "0" : ">0") + " emptyLabelVisible=" +
+                           (labelVisible ? "yes" : "no"));
+            return;
+        }
+        case 8: {
+            g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", this->selfTestPass, this->selfTestFail);
+            this->selfTestStep = 9;
+            return;
+        }
+        default:
+            this->selfTestStep = 9;
+            return;
+    }
+}
 void SidebarNotebook::onResetColorActivated(GtkMenuItem* item, SidebarNotebook* self) {
     GtkWidget* row = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(item), "lw-row"));
     if (!row) {
