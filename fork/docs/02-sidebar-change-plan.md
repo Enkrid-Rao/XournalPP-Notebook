@@ -43,7 +43,7 @@ Xournal++ 没有 Markdown 渲染层,`## 标题` 会原样显示成五个字符�
 | 页面 | `*.xopp` 文件 | 同上 |
 | 页内标题 | **当前文档**的文字元素 | `DocumentListener` 回调实时 |
 
-根目录:MVP 阶段直接用**当前文档所在目录**,零设置项;后续再加 `Settings::notebookRoot`。
+根目录:MVP 阶段取**打开时当前文档所在目录**;在树内打开 root 内的页面时保持 root 不变(否则树会随当前文件塌掉),只有从外部打开 root 之外的文件才重设。详见 §4 末尾「根目录口径」。
 
 ---
 
@@ -152,19 +152,25 @@ addTab(std::make_unique<SidebarNotebook>(this->control));   // 放在 initTabs �
 > **不用 `GtkTreeView` / `GtkTreeStore` / `GtkCellRendererPixbuf`**。07 §4 明确:圆角行、CSS transition、
 > 行内复杂布局都是 ListBox 才做得到;我们的规模是「几百行」,手工展开/收起足够,不需要虚拟化。
 
-- 控件:三级 `GtkListBox`(文件夹行切换子 `GtkRevealer`),每行是 `GtkBox`:`[缩进][图标][文字][弹性]`
-- 展开/收起:`GtkRevealer` + `GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN`(180 ms,折叠 140 ms,见 07 §2)
-- 扫描:`std::filesystem::recursive_directory_iterator`,层深 ≤ 3,过滤 `*.xopp`,跳过以 `.` 开头的
-- 双击(`GtkListBox` 的 `row-activated`;GTK3 该属性默认「双击/回车」触发)打开文件 ——**确切入口已确认**:
+- 控件:三级嵌套 `GtkListBox`;文件夹行 = `GtkBox`(chevron + 文字,chevron 是唯一图标),页面行 = `GtkBox`(文字);**无色点**(P2.5)
+- 展开/收起:`GtkRevealer` + `GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN`,展开 180 ms / 折叠 140 ms;展开状态只存内存(`std::set<std::string>`,键 = 绝对路径归一化)
+- 扫描:逐层 `std::filesystem::directory_iterator`,深度 3;跳过 `.` 开头;`*.xopp` 后缀大小写不敏感;每层按 `g_utf8_collate` 排序
+- **硬上限**:单个目录超过 500 项时 `g_warning` 并停止扫描该目录(不冻结 UI)
+- 默认展开:首次建树时展开第一个 notebook + 它的第一个 section(保证一打开就能看到三级);之后沿用内存展开状态
+- 双击(`GtkListBox` 的 `row-activated`)打开文件 ——**确切入口已确认**(`Control.h:101-103`):
 
 ```cpp
-// Control 的签名(来自 applib_openFile 的实现)
-control->openFile(fs::path(path), [](bool ok) { /* 回调 */ }, scrollToPage - 1, /*forceOpen=*/false);
+control->openFile(fs::path(path), [](bool ok) { /* 回调 */ }, 0, /*forceOpen=*/false);
 ```
 
-- 当前文档高亮:比较 `control->getDocument()->getFilepath()` 与行路径,给选中行加 CSS class(07 §1.4)
-- 刷新按钮:重建 ListBox(清空所有行后重扫)
-- 行缩进/字重/色点尺寸按 07 §1.3、§3、§5.5
+- 当前文档高亮:行路径 → row 的 map;命中则 `gtk_list_box_select_row()`;`documentChanged(COMPLETE/CLEARED)` 重建树,`pageSelected` 只更新选中行
+- 刷新按钮:底部 flat `view-refresh` 按钮,重建 ListBox(清空所有行后重扫)
+- 行缩进按 07 §1.3(0 / 14 / 28 px);字重与色点留到 P2.5/P5
+
+> **根目录口径(P2 2026-12-05)**:root 取**打开时**文档所在目录;在树里打开 root 内的页面时 root 保持不变
+> (否则当前文档目录变成 section,树会塌掉、当前行也无法高亮);只有从外部打开 root 之外的文件才重设 root。
+> 由此可推出一个 MVP 限制:**直接放在 root 下的 `.xopp` 不是页面行**(页面只出现在 `root/notebook/section/` 第三级),
+> 所以本机 `Documents/汇编.xopp` 这种布局不会出现当前文档行;要看到/高亮页面,需按三级目录组织。
 
 ---
 

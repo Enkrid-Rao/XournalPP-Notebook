@@ -4,6 +4,38 @@
 
 ---
 
+## 2026-12-05 — **P2 通过:文件树**
+
+### 完成内容
+`SidebarNotebook` 从 P1 占位 label 换成三级 `GtkListBox` + `GtkRevealer` 文件树:
+- 扫描 root 下 `notebook/section/*.xopp`(逐层 `directory_iterator`;跳过 `.` 开头;单目录 >500 项 `g_warning` 并停止该目录;`g_utf8_collate` 排序)
+- 文件夹点击展开/收起(`SLIDE_DOWN`,180 / 140 ms),展开状态只在内存;首次建树默认展开第一个 notebook + 第一个 section
+- 页面行双击 `Control::openFile(path, cb, 0, false)`;当前行用 `gtk_list_box_select_row()` 高亮
+- 底部 flat `view-refresh` 刷新按钮;无文档时显示 `dim-label` 提示
+- root 口径:取打开时文档目录;在树内打开页面时**保持不变**(否则树会塌、当前行无法高亮),只有从外部打开 root 外文件才重设(见 01 D4 / 02 §4)
+
+### 验证
+| 项 | 结果 |
+|---|---|
+| 配置/编译 | `configure.sh` RC=0;`build.sh` 3/3 RC=0;`install.sh` RC=0 |
+| 运行 | `timeout 12 ...` **RC=124**;截图 `build/evidence/P2-notebook-tree.png`,日志 `build/evidence/P2-run.log` |
+| 树 | 数字电路(展开)→ 组合逻辑(展开)→ mux.xopp;汇编语言(折叠);三级可见,刷新按钮可见 |
+| 资源 | 无 `Missing`;仅已知 locale 警告 + 测试文档自身缺 `style` 属性的 Parser 警告 |
+
+### 人工复核清单(本机无法可靠注入点击,**以下未实测**)
+1. 单击「汇编语言」→ 展开出「第1-3章 / 第4章」,再单击收起;观察 180 / 140 ms 动画。
+2. 双击「mux.xopp」→ 打开该文件(当前文档未改时不应弹保存框);打开后树保持同一 root,该行应高亮。
+3. 打开后点刷新按钮 → 树重建,高亮仍在。
+4. 打开 root 之外的文件 → 树切换到新 root。
+
+### 已知限制
+- `root` 级 `.xopp`(例如本机 `Documents/汇编.xopp`)不是页面行 —— 这是「页面只在第三级」的直接结果;要让当前文档也出现在树里,需要改 root 规则(例如上移一层),留待讨论。
+
+### 下一个卡点
+P2.5:自动配色(FNV-1a 派生 + 手动覆盖 INI + 色点)。
+
+---
+
 ## 2026-12-05 — **P1.5 通过:scrollAbs 实测**
 
 ### 结论(已写入 04,关闭待验证 #1)
@@ -133,7 +165,7 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 - [x] P0:原版编译通过、安装布局可启动
 - [x] P1:`SidebarNotebook` 空标签出现在侧栏(截图 `build/evidence/P1-notebook-tab.png`)
 - [x] P1.5:调试探针 — 实测 `scrollAbs` 坐标语义(结论见 04,日志 `build/evidence/P1.5-scrollabs.log`)
-- [ ] P2:文件树(笔记本/分区/页面)+ 双击打开 + 当前文件高亮
+- [x] P2:文件树(笔记本/分区/页面)+ 双击打开 + 当前文件高亮(截图 `build/evidence/P2-notebook-tree.png`;交互待人工复核)
 - [ ] P2.5:自动配色(笔记本/分区色点、哈希派生 + INI 仅存手动覆盖、手动改色)
 - [ ] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新
 - [ ] P4:H1/H2/H3 一键设字号的动作(工具栏/菜单)

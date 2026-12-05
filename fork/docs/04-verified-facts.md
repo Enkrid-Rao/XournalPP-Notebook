@@ -66,7 +66,7 @@
 
 | 事实 | 出处 |
 |---|---|
-| `Control::openFile(fs::path, callback<bool>, int scrollToPage, bool forceOpen)` | `applib_openFile` 实现 |
+| `Control::openFile(fs::path, callback<bool>, int scrollToPage, bool forceOpen=false)` | `Control.h:101-103`;实现 `Control.cpp:1709-1722` |
 
 ## 构建(2026-12-05 新增)
 
@@ -101,6 +101,16 @@
 | 启动日志无 `Missing` 资源文件告警;唯一告警是已知 mingw locale 问题 | `build/evidence/P1-run.log` |
 | 新增 `.cpp` 重跑 configure 后被 glob 收录,无需改 CMake | 构建日志 `[2/10] .../notebook/SidebarNotebook.cpp.obj` |
 | `sidebar-page-preview` 图标在四套主题下均可复用为临时标签图标 | P1 截图;图标文件见 04「图标」节 |
+
+## P2 文件树(2026-12-05)
+
+| 事实 | 证据 |
+|---|---|
+| `GtkListBox` + `GtkRevealer` 三级方案在 GTK3.24 可用;但 `gtk_list_box_remove`、`gtk_button_set_child`、`gtk_revealer_set_child` **不存在** | `/ucrt64/include/gtk-3.0/gtk/gtklistbox.h`(无 remove)、`gtkbutton.h`、`gtkrevealer.h`;用 `gtk_container_remove/add` + `gtk4_helper` 的 `gtk_list_box_append` / `gtk_list_box_row_set_child` |
+| 当前文档目录为 root 时,三级树能正确显示 `notebook/section/page`;默认展开首 notebook + 首 section | 截图 `build/evidence/P2-notebook-tree.png`(数字电路 → 组合逻辑 → mux.xopp;汇编语言折叠) |
+| 启动日志无 `Missing` 资源告警;仅已知 locale 警告 + 测试文档自身缺 `style` 属性的 `Parser: attribute style not found!` | `build/evidence/P2-run.log` |
+| 直接位于 root 下的当前文档不会成为页面行(三级结构的必然结果),代码会明确打日志 | `XOPP-NOTEBOOK: current document is not a page row under root (...)`;设计口径见 01 D4 / 02 §4 |
+| 树内打开 root 内页面后 root 保持不变,重建后当前页行可被选中(逻辑已实现,**交互待人工**) | 代码 `SidebarNotebook::rebuild()`;选中用 `gtk_list_box_select_row` |
 
 ## 插件系统(旧的插件路线留档)
 
