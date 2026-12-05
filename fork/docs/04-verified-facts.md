@@ -109,8 +109,24 @@
 | `GtkListBox` + `GtkRevealer` 三级方案在 GTK3.24 可用;但 `gtk_list_box_remove`、`gtk_button_set_child`、`gtk_revealer_set_child` **不存在** | `/ucrt64/include/gtk-3.0/gtk/gtklistbox.h`(无 remove)、`gtkbutton.h`、`gtkrevealer.h`;用 `gtk_container_remove/add` + `gtk4_helper` 的 `gtk_list_box_append` / `gtk_list_box_row_set_child` |
 | 当前文档目录为 root 时,三级树能正确显示 `notebook/section/page`;默认展开首 notebook + 首 section | 截图 `build/evidence/P2-notebook-tree.png`(数字电路 → 组合逻辑 → mux.xopp;汇编语言折叠) |
 | 启动日志无 `Missing` 资源告警;仅已知 locale 警告 + 测试文档自身缺 `style` 属性的 `Parser: attribute style not found!` | `build/evidence/P2-run.log` |
-| 直接位于 root 下的当前文档不会成为页面行(三级结构的必然结果),代码会明确打日志 | `XOPP-NOTEBOOK: current document is not a page row under root (...)`;设计口径见 01 D4 / 02 §4 |
+| 直接位于 root 下的当前文档在 P2 不可见 —— **P2.5 已修复**:现在作为页面行出现在外层列表(缩进 28 px)并可高亮 | 日志 `XOPP-NOTEBOOK: highlighted current page`;截图 `P2.5-colors.png` |
 | 树内打开 root 内页面后 root 保持不变,重建后当前页行可被选中(逻辑已实现,**交互待人工**) | 代码 `SidebarNotebook::rebuild()`;选中用 `gtk_list_box_select_row` |
+
+## P2.5 颜色与覆盖(2026-12-05)
+
+| 事实 | 证据 |
+|---|---|
+| 路径派生稳定:无 INI 连续两次启动,文件夹颜色逐项相同 | `build/evidence/P2.5-verification.log` RUN1/RUN2(`数字电路=#002E99`、`组合逻辑=#ED5353`、`第1-3章=#FFA154` …) |
+| 同层分离:3 个 section 兄弟色互不相同 | RUN3:`第1-3章=#FFA154`、`第4章=#FFE16B`、`第9章=#3A9104` |
+| 插入稳定:新增 `第9章` 后所有已有文件夹颜色不变 | RUN1→RUN3 逐项比较全部相等 |
+| 覆盖写读:写入后 INI 仅一条,重启后保留且其它仍派生 | RUN4/RUN5;`build/evidence/P2.5-colors-ini.txt`(131 B) |
+| Reset:删除条目后文件夹回到派生色,INI 保留空 `[colors]` | RUN6:INI 98 B;`组合逻辑` 从 `#123456` 回到 `#ED5353` |
+| `temp + g_rename` 覆盖已有 INI 在 Windows 成功(未触发 fallback) | RUN6 日志无 `atomic rename ... failed` |
+| 对比度:所有色点渲染色对背景 ≥ 3.43:1(light 主题 listbox 背景实测 `#FFFFFF`);dark 主题固定先提亮 15% 为渲染层,本次未做实机 dark 截图 | RUN1 日志 `contrast=...` 行;`NotebookColors::adjustForTheme` |
+| `GtkImage`(空内容)+ CSS `background-color`/`border-radius` 在 GTK3.24 可渲染 | 截图 `build/evidence/P2.5-colors.png` |
+| GPL 调色板 11 色过滤白/灰/黑后使用 8 色;从不调用 `parseErrorDialog()` | 日志 `palette source="...xournalpp.gpl (chromatic 8/11)" size=8` |
+| GLib 2.90 **没有** `g_key_file_escape_string()/unescape`;改用最小百分号转义 | `/ucrt64/include/glib-2.0/glib/gkeyfile.h`;02 §5.5 |
+| root 级 `.xopp` 现在可见且为当前文档时高亮 | 日志 `highlighted current page "...current.xopp"`;截图 |
 
 ## 插件系统(旧的插件路线留档)
 

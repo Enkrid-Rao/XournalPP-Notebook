@@ -4,6 +4,46 @@
 
 ---
 
+## 2026-12-05 — **P2.5 通过:哈希派生色 + 手动覆盖 + 色点**
+
+### 完成内容
+- 新文件 `NotebookColors.{h,cpp}`:手写 FNV-1a 64(注释说明 `std::hash` 不稳定)、GPL 调色板加载与彩色项过滤、
+  同层冲突位移、GKeyFile `notebook-colors.ini`(只存手动覆盖)、最小百分号键转义、`temp + g_rename` 原子写、
+  WCAG 对比度与仅渲染校正。
+- `SidebarNotebook`:notebook 10 px / section 8 px 的 `GtkImage` + CSS 色点;右键(button 3)菜单
+  「Change color…」(GtkColorChooserDialog)与「Reset to automatic」;page 行无菜单、无色点。
+- **P2 漏洞修复**:页面允许任意深度;root 级 `.xopp` 与 notebook 根 `.xopp` 以 28 px 缩进显示,
+  section 内页面 42 px;当前 root 级文档现在会高亮。
+
+### 验证(日志/截图)
+| 验收点 | 结果 |
+|---|---|
+| 1 派生稳定 | RUN1/RUN2 逐项颜色相同 |
+| 2 插入稳定 | 加 `第9章` 后 5 个已有文件夹颜色全未变 |
+| 3 兄弟分离 | 第1-3章 / 第4章 / 第9章 = `#FFA154 / #FFE16B / #3A9104` |
+| 4 覆盖存活 | RUN4 写入 `#123456`,INI 131 B 一条;RUN5 重启后保留,其它仍派生 |
+| 5 Reset | RUN6 删除条目,INI 98 B,组合逻辑回到 `#ED5353` |
+| 6 root 级页面 | 截图 `P2.5-colors.png`:`current.xopp` 出现且高亮 |
+| 对比度 | 全部 ≥ 3.43:1(light sidebar 背景 `#FFFFFF`) |
+| 构建/运行 | configure RC=0;build 9/9 RC=0(最终 4/4);install RC=0;run RC=124 |
+
+### 与 08 的偏差(已写回文档)
+- GLib 2.90 **没有** `g_key_file_escape_string()/unescape_string()` → 最小百分号转义;已修正 08 §4.1/§6 与 02 §5.5。
+- 调色板取 GPL 的彩色子集(8/11):白/灰/黑经对比度校正后趋同,不能作身份色;已记录 02 §5.5。
+- 插入不变性只在新节点排序在后时严格成立;撞色且新节点排前时被撞者会位移(08 的 best-effort),已记录。
+
+### 人工复核(右键/对话框未自动注入,**以下未实测**)
+1. 右键「数字电路」→ 菜单出现两项;选 Change color… → 选色后色点立即变,INI 多一条。
+2. 右键同一行 → Reset to automatic → 色点回到派生色,INI 条目消失。
+3. 右键 page 行(如 `mux.xopp`)→ 不应出现菜单。
+4. 双击 page 打开、刷新、打开 root 外文件等 P2 交互项仍待人工。
+5. dark 主题:代码固定先提亮 15%(仅渲染)并保证对比度 ≥3:1,但本次只有 light 主题截图,未做实机 dark 观感确认。
+
+### 下一个卡点
+P3:页内标题扫描(26/20/15 → H1/H2/H3)+ `scrollAbs` 跳转 + DocumentListener 实时刷新。
+
+---
+
 ## 2026-12-05 — **P2 通过:文件树**
 
 ### 完成内容
@@ -27,9 +67,6 @@
 2. 双击「mux.xopp」→ 打开该文件(当前文档未改时不应弹保存框);打开后树保持同一 root,该行应高亮。
 3. 打开后点刷新按钮 → 树重建,高亮仍在。
 4. 打开 root 之外的文件 → 树切换到新 root。
-
-### 已知限制
-- `root` 级 `.xopp`(例如本机 `Documents/汇编.xopp`)不是页面行 —— 这是「页面只在第三级」的直接结果;要让当前文档也出现在树里,需要改 root 规则(例如上移一层),留待讨论。
 
 ### 下一个卡点
 P2.5:自动配色(FNV-1a 派生 + 手动覆盖 INI + 色点)。
@@ -166,7 +203,7 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 - [x] P1:`SidebarNotebook` 空标签出现在侧栏(截图 `build/evidence/P1-notebook-tab.png`)
 - [x] P1.5:调试探针 — 实测 `scrollAbs` 坐标语义(结论见 04,日志 `build/evidence/P1.5-scrollabs.log`)
 - [x] P2:文件树(笔记本/分区/页面)+ 双击打开 + 当前文件高亮(截图 `build/evidence/P2-notebook-tree.png`;交互待人工复核)
-- [ ] P2.5:自动配色(笔记本/分区色点、哈希派生 + INI 仅存手动覆盖、手动改色)
+- [x] P2.5:自动配色(笔记本/分区色点、哈希派生 + INI 仅存手动覆盖、手动改色)(截图 `P2.5-colors.png`;右键对话框待人工)
 - [ ] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新
 - [ ] P4:H1/H2/H3 一键设字号的动作(工具栏/菜单)
 - [ ] P5:精修(图标、缩进、CSS、搜索框、展开状态记忆)
