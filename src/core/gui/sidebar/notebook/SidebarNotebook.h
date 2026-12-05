@@ -62,6 +62,10 @@ private:
     };
 
     void initUi();
+    /// Rebuild when the document's file path changes. DocumentChangeType has no SAVED
+    /// value, so a document that gains a path on its first save is otherwise never noticed.
+    void checkDocumentPathChanged();
+    static gboolean onRootPollTick(gpointer data);
     void rebuildThemeCss(bool dark);
     void rebuild();
     void buildTree();
@@ -187,6 +191,8 @@ private:
     int pageCount = 0;
     fs::path uiStateRoot;
     guint expansionSaveSource = 0;
+    guint rootPollSource = 0;
+    fs::path lastDocPath;
     bool rebuilding = false;
     bool treeCollapsed = false;
 

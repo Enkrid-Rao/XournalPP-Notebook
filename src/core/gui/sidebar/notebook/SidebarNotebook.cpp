@@ -257,6 +257,11 @@ SidebarNotebook::SidebarNotebook(Control* control):
     registerListener(control);
     this->rebuild();
 
+    // DocumentChangeType has no SAVED value: an untitled document that gains a path on its
+    // first save notifies nobody. Poll the path once per second (a string compare) so the
+    // tree appears as soon as the document is saved, or switches when another file is opened.
+    this->rootPollSource = g_timeout_add(1000, &SidebarNotebook::onRootPollTick, this);
+
     if (const char* mode = g_getenv("XOPP_NOTEBOOK_SELFTEST"); mode && *mode) {
         this->selfTestMode = mode;
         g_timeout_add(1500, &SidebarNotebook::selfTestStart, this);
@@ -264,6 +269,10 @@ SidebarNotebook::SidebarNotebook(Control* control):
 }
 
 SidebarNotebook::~SidebarNotebook() {
+    if (this->rootPollSource) {
+        g_source_remove(this->rootPollSource);
+        this->rootPollSource = 0;
+    }
     if (this->expansionSaveSource) {
         g_source_remove(this->expansionSaveSource);
         this->expansionSaveSource = 0;
@@ -360,7 +369,7 @@ void SidebarNotebook::initUi() {
         gtk_window_add_accel_group(GTK_WINDOW(this->control->getGtkWindow()), this->searchAccelGroup);
     }
 
-    this->hint = gtk_label_new(_("Open a document to browse its notebook tree"));
+    this->hint = gtk_label_new(_("Save this document (Ctrl+S) to browse its notebook tree"));
     gtk_widget_add_css_class(this->hint, "dim-label");
     gtk_widget_add_css_class(this->hint, "lw-hint");
     gtk_label_set_line_wrap(GTK_LABEL(this->hint), true);
@@ -801,6 +810,24 @@ auto SidebarNotebook::currentDocumentPath() const -> fs::path {
     return path;
 }
 
+void SidebarNotebook::checkDocumentPathChanged() {
+    if (this->rebuilding) {
+        return;
+    }
+    if (this->currentDocumentPath() != this->lastDocPath) {
+        g_message("XOPP-NOTEBOOK: document path changed -> rebuilding tree");
+        this->rebuild();
+    }
+}
+
+gboolean SidebarNotebook::onRootPollTick(gpointer data) {
+    auto* self = static_cast<SidebarNotebook*>(data);
+    if (self) {
+        self->checkDocumentPathChanged();
+    }
+    return G_SOURCE_CONTINUE;
+}
+
 void SidebarNotebook::rebuild() {
     if (this->rebuilding) {
         return;
@@ -812,12 +839,14 @@ void SidebarNotebook::rebuild() {
     const fs::path docPath = this->currentDocumentPath();
     if (docPath.empty()) {
         this->saveExpansionState();
+        this->lastDocPath.clear();
         this->folderCount = 0;
         this->pageCount = 0;
         this->setTreeVisible(false);
         this->rebuilding = false;
         return;
     }
+    this->lastDocPath = docPath;
 
     std::error_code ec;
     fs::path docDir = fs::absolute(docPath, ec).parent_path();
