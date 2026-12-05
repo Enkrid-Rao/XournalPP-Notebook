@@ -138,3 +138,10 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 - [ ] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新
 - [ ] P4:H1/H2/H3 一键设字号的动作(工具栏/菜单)
 - [ ] P5:精修(图标、缩进、CSS、搜索框、展开状态记忆)
+
+## A 线(与侧栏无关,可并行/独立分支)
+
+- [ ] A1:**真自动保存** —— 就地原子覆盖原文件,不再生成 `.autosave.xopp` 副文件。
+      见 `09-autosave.md`。⚠️ 先读 §3:`deleteLastAutosaveFile()` 会无条件删文件,
+      就地模式下**绝不能**调用 `setLastAutosaveFile(doc->getFilepath())`。
+- [ ] A2:空闲防抖(编辑停止后 3 秒保存),替换现在的分钟级定时器
