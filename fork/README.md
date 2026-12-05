@@ -55,7 +55,6 @@ C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts
 | `docs/07-ui-design.md` | **颜色与 UI 规范**:层级视觉、配色 token、动效时长、GTK3 落地映射 |
 | `docs/08-storage-decision.md` | **存储格式决策**:业界对照(KeyFile / .vscode / .obsidian / mpv)、为何选 INI + 哈希派生 |
 | `docs/09-autosave.md` | **A 线**:真自动保存改造(就地覆盖)、`deleteLastAutosaveFile` 误删陷阱、验收 8 条 |
-| `docs/10-manual-test.md` | **手工验收指南**:用哪个程序、启动器、测试数据、逐项点检清单 |
 
 ## 脚本
 
