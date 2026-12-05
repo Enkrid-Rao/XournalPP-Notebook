@@ -276,13 +276,9 @@ ActionDatabase::ActionDatabase(Control* control):
 }
 
 ActionDatabase::~ActionDatabase() {
-    // Custom P4 actions are not part of the enum-indexed gActions array; remove them so no
-    // callback can fire after the Control instance is gone.
-    if (this->win) {
-        for (const char* name: {"apply-heading-1", "apply-heading-2", "apply-heading-3"}) {
-            g_action_map_remove_action(G_ACTION_MAP(this->win), name);
-        }
-    }
+    // Do not touch this->win here: during normal shutdown the GtkApplicationWindow is
+    // already destroyed, and g_action_map_remove_action() on the dead pointer crashes.
+    // The custom heading actions are owned by the window and die with it.
     auto sig = signalIds.begin();
     for (auto& a: gActions) {
         /**

@@ -292,17 +292,15 @@ SidebarNotebook::~SidebarNotebook() {
         this->searchDebounceSource = 0;
     }
     if (this->searchAccelGroup) {
-        if (this->control && this->control->getGtkWindow()) {
-            gtk_window_remove_accel_group(GTK_WINDOW(this->control->getGtkWindow()), this->searchAccelGroup);
-        }
+        // At shutdown the main window may already be destroyed. Removing the
+        // group from a dead GtkWindow dereferences freed memory and crashes on
+        // exit; GtkWindow drops its reference when it is destroyed.
         g_object_unref(this->searchAccelGroup);
         this->searchAccelGroup = nullptr;
     }
     if (this->themeProvider) {
-        if (this->root) {
-            gtk_style_context_remove_provider(gtk_widget_get_style_context(this->root),
-                                              GTK_STYLE_PROVIDER(this->themeProvider));
-        }
+        // Same for the root widget style context: the widget tree may already
+        // be gone when the sidebar is deleted. The context owns a provider ref.
         g_object_unref(this->themeProvider);
         this->themeProvider = nullptr;
     }

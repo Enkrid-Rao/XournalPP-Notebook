@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."
 source fork/scripts/env.sh
 export MSYSTEM_PREFIX=/ucrt64
 
-VERSION="1.3.8-notebook.2"
+VERSION="1.3.8-notebook.3"
 OUT="$PWD/build/XournalPP-Notebook-$VERSION-win64-setup.exe"
 
 cd build
