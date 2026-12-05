@@ -37,6 +37,10 @@
 - **方案 B**:坚持 JSON,但文档必须写明「手写极简解析器,仅支持扁平 map,路径按 ISO-8859 直出 + 反斜杠转义」,
   并加一条自测:含中文与空格、反斜杠的路径往返。
 
+> **R1 已定论,见 `08-storage-decision.md`**:改用 **GKeyFile INI** 存手动覆盖项,
+> 默认色改为**路径稳定哈希派生**(不落盘)。这样既不需要 JSON 解析器,也不需要 TSV,
+> 而且与 Xournal++ 自己的 `toolbar.ini` / `pagetemplates.ini` 同构。
+
 ### R2(必须定)配色色点用 **ListBox 还是 TreeView**,文档自相矛盾
 - `02` 的 P2.5 §5 写:`色点用 GtkCellRendererPixbuf`
 - `02` 的 P2 写:`GtkTreeStore + GtkTreeView`
