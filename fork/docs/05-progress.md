@@ -6,6 +6,33 @@
 
 ---
 
+---
+
+## 2026-12-05 — **P3.5 通过:侧栏视觉修复**
+
+按 `P3-headings.png` 的 7 个具体缺陷逐条修,不做泛化"美化":
+
+| # | 缺陷 | 修法 | 证据 |
+|---|---|---|---|
+| 1 | 标题文字比页面文字左 20 px | 选 (a):标题行加 **12 px 等级 badge**(数字 1/2/3)+ 2 px margin + 6 px gap = 20 px,与 page glyph(14)+gap(6)同列 | 截图;像素目测 ~1 px 内 |
+| 2 | "This page" 像禁用标签 | 改为 **THIS PAGE** 区头:11 px、uppercase、letter-spacing .06em、55% opacity、8 px gutter、top 8 / bottom 4、上方 1 px hairline | 截图 |
+| 3 | 树与标题区无分隔 | 只保留区头 **上方一条** hairline(`.lw-heading-section` border-top),删掉第二条 | 截图 |
+| 4 | header 像第 0 行 | header 加 3% 底 tint(light)/4%(dark)+ 保留底部 hairline;树 margin-top 6 px | 截图 |
+| 5 | 行距不匀(嵌套 listbox 双间距) | 2 px 只加在 `.lw-row-header` 的 margin-bottom;删 child-list 的 margin-top 和 row 的 margin-bottom → 所有层级只有一次 2 px | 截图 |
+| 6 | page glyph 与 folder dot 不共中心 | 都在 30 px header 内 valign=center;selftest 量到 offset 均 -1 px,delta **0 px** | `P3.5-selftest.log` |
+| 7 | 标题行无 hover/selected | 同一 row factory/卡片 CSS;selftest 对 folder+heading 加临时 `.lw-force-hover` 并选中第二个标题行截图,8 s 后移除 | `P3.5-hover-light/dark.png` |
+
+### selftest 9/9
+新增 `leading-centers` PASS(dot/glyph 相对各自 header 中心均为 -1,delta=0);原 8 项全 PASS(见日志)。
+
+### 文档更新
+- 07 增补 header tint、THIS PAGE 区头、heading badge、2 px 行距口径。
+
+### 下一个卡点
+P4:三个标题动作(菜单 + 快捷键;上游 diff 允许放宽,需记录精确行数)。
+
+---
+
 ## 2026-12-05 — **P3 通过:页内标题 + 按 y 跳转**
 
 ### 完成内容
@@ -282,8 +309,9 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 - [x] P2:文件树(笔记本/分区/页面)+ 双击打开 + 当前文件高亮(截图 `build/evidence/P2-notebook-tree.png`;交互待人工复核)
 - [x] P2.5:自动配色(笔记本/分区色点、哈希派生 + INI 仅存手动覆盖、手动改色)(截图 `P2.5-colors.png`;右键对话框待人工)
 - [x] P2.7:行卡片系统(header/footer、卡片、选中覆盖、暗色、长名省略)(截图 `P2.7-*.png`;hover/150% 需人工)
-- [x] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新(selftest 8/8;截图 `P3-headings.png`)\n- [ ] P4:H1/H2/H3 一键标题样式动作
-- [ ] P4:H1/H2/H3 一键设字号的动作(工具栏/菜单)
+- [x] P3:页内标题扫描(字号分级)+ 点击按 y 跳转 + DocumentListener 实时刷新(selftest 8/8;截图 `P3-headings.png`)
+- [x] P3.5:侧栏视觉修复(标题对齐、THIS PAGE 区头、header 卡片、统一 2px 间距、hover 伪状态截图)(selftest 9/9;截图 `P3.5-*.png`)
+- [ ] P4:H1/H2/H3 一键标题动作(菜单 + 快捷键)
 - [ ] P5:精修(图标、缩进、CSS、搜索框、展开状态记忆)
 
 ## A 线(与侧栏无关,可并行/独立分支)

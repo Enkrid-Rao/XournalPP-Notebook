@@ -104,6 +104,7 @@ private:
 
     static gboolean selfTestTick(gpointer data);
     static gboolean selfTestStart(gpointer data);
+    static gboolean hoverCleanupTick(gpointer data);
     void runSelfTestStep();
 
 private:
@@ -164,4 +165,6 @@ private:
     size_t selfTestHeadingPage = 0;
     bool sideEffectLogged = false;
     bool jumpingToHeading = false;
+    GtkWidget* hoverFolderHeader = nullptr;
+    GtkWidget* hoverHeadingHeader = nullptr;
 };

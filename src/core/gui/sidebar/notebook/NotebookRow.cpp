@@ -94,9 +94,22 @@ auto create(const Spec& spec) -> Widgets {
         gtk_image_set_pixel_size(GTK_IMAGE(widgets.glyph), 14);
         gtk_widget_set_valign(widgets.glyph, GTK_ALIGN_CENTER);
         addCssClass(widgets.glyph, "lw-page-glyph");
+        g_object_set_data(G_OBJECT(widgets.row), "lw-glyph", widgets.glyph);
         gtk_box_append(GTK_BOX(widgets.header), widgets.glyph);
     }
 
+    if (spec.kind == Kind::Heading && spec.headingLevel > 0) {
+        // 12 px level badge + 2 px margin + the normal 6 px box gap = exactly the 20 px
+        // offset of the page glyph (14 px) + 6 px gap, so heading text lands on the page
+        // text column at every level.
+        GtkWidget* badge = gtk_label_new(std::to_string(spec.headingLevel).c_str());
+        gtk_widget_set_valign(badge, GTK_ALIGN_CENTER);
+        gtk_widget_set_halign(badge, GTK_ALIGN_CENTER);
+        gtk_widget_set_margin_end(badge, 2);
+        addCssClass(badge, "lw-heading-badge");
+        gtk_box_append(GTK_BOX(widgets.header), badge);
+    }
+    g_object_set_data(G_OBJECT(widgets.row), "lw-header", widgets.header);
     widgets.label = gtk_label_new(spec.label.c_str());
     gtk_label_set_xalign(GTK_LABEL(widgets.label), 0.0F);
     gtk_label_set_ellipsize(GTK_LABEL(widgets.label), PANGO_ELLIPSIZE_END);

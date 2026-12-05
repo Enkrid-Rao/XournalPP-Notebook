@@ -47,6 +47,7 @@ constexpr int kRowKindHeading = 3;
 struct HeadingJump {
     double y = 0;
     size_t page = 0;
+    int level = 0;
 };
 
 /// Heading levels are size-only (07 §1.2): 26/20/15 pt, with the ranges from 02 §1.1.
@@ -168,11 +169,12 @@ auto buildThemeCss(bool dark) -> std::string {
     const char* hover = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)";
     const char* selected = dark ? "rgba(88,166,255,0.18)" : "rgba(31,111,235,0.14)";
     const char* line = dark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
+    const char* headerTint = dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
 
     std::string css;
     css += ".lw-notebook { background-color: transparent; }\n";
-    css += ".lw-notebook .lw-header { min-height: 30px; padding: 0 8px; border-bottom: 1px solid " + std::string(line) +
-           "; }\n";
+    css += ".lw-notebook .lw-header { min-height: 30px; padding: 0 8px; background-color: " +
+           std::string(headerTint) + "; border-bottom: 1px solid " + std::string(line) + "; }\n";
     css += ".lw-notebook .lw-header .lw-title { font-size: 13px; font-weight: 600; color: " + std::string(fg) + "; }\n";
     css += ".lw-notebook .lw-header button, .lw-notebook .lw-footer button { min-width: 24px; min-height: 24px; "
            "padding: 0; margin: 0; border-width: 0; background-color: transparent; }\n";
@@ -184,9 +186,9 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook .lw-tree { margin: 6px; }\n";
     css += ".lw-notebook .lw-footer { min-height: 32px; padding: 0 8px; }\n";
     css += ".lw-notebook .lw-meta { font-size: 11px; color: " + std::string(dim) + "; opacity: 0.6; }\n";
-    css += ".lw-notebook .lw-row { background-color: transparent; margin-bottom: 2px; }\n";
+    css += ".lw-notebook .lw-row { background-color: transparent; }\n";
     css += ".lw-notebook .lw-row-header { min-height: 30px; border-left: 3px solid transparent; border-radius: 7px; "
-           "padding: 0 8px 0 5px; transition: background-color 120ms ease-out; }\n";
+           "padding: 0 8px 0 5px; margin-bottom: 2px; transition: background-color 120ms ease-out; }\n";
     css += ".lw-notebook .lw-row-header:hover { background-color: " + std::string(hover) + "; }\n";
     css += ".lw-notebook row:selected .lw-row-header { background-color: " + std::string(selected) +
            "; border-left-color: " + std::string(accent) +
@@ -205,14 +207,19 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook .lw-chevron { color: " + std::string(dim) + "; }\n";
     css += ".lw-notebook .lw-page-glyph { color: " + std::string(dim) + "; }\n";
     css += ".lw-notebook .lw-dot { border-radius: 50%; }\n";
-    css += ".lw-notebook .lw-child-list { margin-top: 2px; }\n";
-    css += ".lw-notebook .lw-heading-section { margin: 0 6px 6px 6px; border-top: 1px solid " + std::string(line) +
-           "; padding-top: 4px; }\n";
-    css += ".lw-notebook .lw-section-header { min-height: 24px; padding: 0 8px; font-size: 11px; font-weight: 600; "
-           "color: " +
-           std::string(dim) + "; opacity: 0.6; }\n";
+
+    css += ".lw-notebook .lw-heading-section { margin: 8px 6px 6px 6px; border-top: 1px solid " +
+           std::string(line) + "; }\n";
+    css += ".lw-notebook .lw-section-header { min-height: 20px; padding: 4px 8px 4px 8px; margin-bottom: 4px; "
+           "font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: " +
+           std::string(dim) + "; opacity: 0.55; }\n";
     css += ".lw-notebook .lw-empty-heading { font-size: 11px; color: " + std::string(dim) +
            "; padding: 4px 8px 8px 8px; }\n";
+    css += ".lw-notebook .lw-heading-badge { min-width: 10px; min-height: 10px; border: 1px solid " +
+           std::string(line) + "; border-radius: 50%; font-size: 8px; font-weight: 700; color: " + std::string(dim) +
+           "; padding: 0; }\n";
+    css += ".lw-notebook .lw-heading-list { margin-top: 4px; }\n";
+    css += ".lw-notebook .lw-force-hover { background-color: " + std::string(hover) + "; }\n";
     css += ".lw-notebook list:focus row:selected .lw-row-header { outline: 2px solid " + std::string(accent) +
            "; outline-offset: -2px; }\n";
     return css;
@@ -314,7 +321,7 @@ void SidebarNotebook::initUi() {
     // P3 heading outline container (kept empty/hidden until then).
     this->headingSection = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_add_css_class(this->headingSection, "lw-heading-section");
-    GtkWidget* headingTitle = gtk_label_new(_("This page"));
+    GtkWidget* headingTitle = gtk_label_new(_("THIS PAGE"));
     gtk_widget_add_css_class(headingTitle, "lw-section-header");
     gtk_label_set_xalign(GTK_LABEL(headingTitle), 0.0F);
     this->headingList = gtk_list_box_new();
@@ -860,7 +867,7 @@ void SidebarNotebook::refreshHeadings() {
         spec.headingLevel = entry.level;
         NotebookRow::Widgets widgets = NotebookRow::create(spec);
         g_object_set_data(G_OBJECT(widgets.row), kLwKind, GINT_TO_POINTER(kRowKindHeading));
-        g_object_set_data_full(G_OBJECT(widgets.row), kLwHeading, new HeadingJump{entry.y, pageNo},
+        g_object_set_data_full(G_OBJECT(widgets.row), kLwHeading, new HeadingJump{entry.y, pageNo, entry.level},
                                [](gpointer data) { delete static_cast<HeadingJump*>(data); });
         this->attachThemeProvider(widgets.row);
         gtk_list_box_append(GTK_LIST_BOX(this->headingList), widgets.row);
@@ -1092,6 +1099,28 @@ void SidebarNotebook::onChangeColorActivated(GtkMenuItem* item, SidebarNotebook*
 
 gboolean SidebarNotebook::selfTestStart(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
+    if (self->selfTestMode == "hover") {
+        GtkListBoxRow* folderRow = gtk_list_box_get_row_at_index(GTK_LIST_BOX(self->listBox), 0);
+        GtkListBoxRow* headingRow = gtk_list_box_get_row_at_index(GTK_LIST_BOX(self->headingList), 0);
+        if (folderRow && headingRow) {
+            self->hoverFolderHeader = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(folderRow), "lw-header"));
+            self->hoverHeadingHeader = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(headingRow), "lw-header"));
+            if (self->hoverFolderHeader && self->hoverHeadingHeader) {
+                gtk_widget_add_css_class(self->hoverFolderHeader, "lw-force-hover");
+                gtk_widget_add_css_class(self->hoverHeadingHeader, "lw-force-hover");
+                GtkListBoxRow* selectedHeading = gtk_list_box_get_row_at_index(GTK_LIST_BOX(self->headingList), 1);
+                gtk_list_box_select_row(GTK_LIST_BOX(self->headingList),
+                                        selectedHeading ? selectedHeading : headingRow);
+                g_message("XOPP-SELFTEST: HOVER-READY folder+heading class applied, heading selected");
+                g_timeout_add(8000, &SidebarNotebook::hoverCleanupTick, self);
+            } else {
+                g_message("XOPP-SELFTEST: HOVER-FAIL missing header widgets");
+            }
+        } else {
+            g_message("XOPP-SELFTEST: HOVER-FAIL no folder/heading rows");
+        }
+        return G_SOURCE_REMOVE;
+    }
     if (self->selfTestMode == "othertab") {
         if (self->control->getSidebar()) {
             self->control->getSidebar()->setSelectedTab(2);  // Page Preview tab
@@ -1116,10 +1145,24 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 
+gboolean SidebarNotebook::hoverCleanupTick(gpointer data) {
+    auto* self = static_cast<SidebarNotebook*>(data);
+    if (self->hoverFolderHeader) {
+        gtk_widget_remove_css_class(self->hoverFolderHeader, "lw-force-hover");
+    }
+    if (self->hoverHeadingHeader) {
+        gtk_widget_remove_css_class(self->hoverHeadingHeader, "lw-force-hover");
+    }
+    self->hoverFolderHeader = nullptr;
+    self->hoverHeadingHeader = nullptr;
+    g_message("XOPP-SELFTEST: HOVER-CLEANUP removed emulated hover");
+    return G_SOURCE_REMOVE;
+}
+
 gboolean SidebarNotebook::selfTestTick(gpointer data) {
     auto* self = static_cast<SidebarNotebook*>(data);
     self->runSelfTestStep();
-    return self->selfTestStep > 8 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
+    return self->selfTestStep > 9 ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
 }
 
 void SidebarNotebook::runSelfTestStep() {
@@ -1279,9 +1322,53 @@ void SidebarNotebook::runSelfTestStep() {
                            (labelVisible ? "yes" : "no"));
             return;
         }
-        case 8: {
+        case 8: {  // leading elements share one optical center
+            double dotCenter = 0;
+            double glyphCenter = 0;
+            GtkWidget* dot = nullptr;
+            GtkWidget* glyph = nullptr;
+            for (const auto& [key, folder]: this->folderWidgets) {
+                if (GtkWidget* candidate = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(folder.row), "lw-dot"))) {
+                    dot = candidate;
+                    break;
+                }
+            }
+            for (const auto& [key, row]: this->pageRows) {
+                if (GtkWidget* candidate = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-glyph"))) {
+                    glyph = candidate;
+                    break;
+                }
+            }
+            if (!dot || !glyph) {
+                record(false, "leading-centers", "(dot or glyph missing)");
+                return;
+            }
+            const auto centerOffsetInHeader = [](GtkWidget* leading) -> double {
+                GtkWidget* row = gtk_widget_get_ancestor(leading, GTK_TYPE_LIST_BOX_ROW);
+                GtkWidget* header = row ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-header")) : nullptr;
+                if (!header) {
+                    return 0;
+                }
+                int x = 0;
+                int y = 0;
+                gtk_widget_translate_coordinates(leading, header, 0, 0, &x, &y);
+                GtkAllocation leadingAlloc{};
+                GtkAllocation headerAlloc{};
+                gtk_widget_get_allocation(leading, &leadingAlloc);
+                gtk_widget_get_allocation(header, &headerAlloc);
+                return y + leadingAlloc.height / 2.0 - headerAlloc.height / 2.0;
+            };
+            dotCenter = centerOffsetInHeader(dot);
+            glyphCenter = centerOffsetInHeader(glyph);
+            record(std::abs(dotCenter - glyphCenter) <= 1.0, "leading-centers",
+                   "dotOffsetFromHeaderCenter=" + std::to_string(static_cast<long long>(dotCenter)) +
+                           " glyphOffsetFromHeaderCenter=" + std::to_string(static_cast<long long>(glyphCenter)) +
+                           " delta=" + std::to_string(static_cast<long long>(std::abs(dotCenter - glyphCenter))));
+            return;
+        }
+        case 9: {
             g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", this->selfTestPass, this->selfTestFail);
-            this->selfTestStep = 9;
+            this->selfTestStep = 10;
             return;
         }
         default:
