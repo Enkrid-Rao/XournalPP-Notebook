@@ -1,0 +1,69 @@
+/*
+ * Xournal++
+ *
+ * Persistent list of notebook directories shown by the notebook dock.
+ *
+ * @license GNU GPLv2 or later
+ */
+#pragma once
+
+#include <string>  // for string
+#include <vector>  // for vector
+
+#include "filesystem.h"  // for fs
+
+/**
+ * Registry of notebook directories (absolute paths), persisted in notebooks.ini.
+ *
+ * The registry intentionally has no GTK dependency: it is loaded by SidebarNotebook and can be
+ * exercised by the self-tests without a window.
+ */
+class NotebookRegistry {
+public:
+    enum class AddResult { Added, AlreadyPresent, Invalid };
+
+    struct Entry {
+        fs::path path;       ///< absolute, normalized for display/storage
+        bool missing = false;///< path does not exist or is not a directory
+    };
+
+    explicit NotebookRegistry(fs::path configFile);
+    ~NotebookRegistry();
+
+    NotebookRegistry(const NotebookRegistry&) = delete;
+    NotebookRegistry& operator=(const NotebookRegistry&) = delete;
+
+    /// Reads notebooks.ini. Returns false when the file is missing/corrupt (the registry stays empty).
+    auto load() -> bool;
+    /// Writes notebooks.ini atomically. Returns false on I/O errors (logged).
+    auto save() const -> bool;
+
+    /// Re-stat every entry and update Entry::missing.
+    void refreshMissing();
+
+    /// Entries in display order (file name, g_utf8_collate; ties by path).
+    auto entries() const -> const std::vector<Entry>&;
+
+    /// Adds an existing directory. Does not save.
+    auto add(const fs::path& path) -> AddResult;
+    /// Removes an entry (the directory itself is never touched). Does not save.
+    auto remove(const fs::path& path) -> bool;
+    auto contains(const fs::path& path) const -> bool;
+
+    void clear();
+
+    auto configFilePath() const -> const fs::path&;
+
+    auto isMigrationDone() const -> bool;
+    void setMigrationDone(bool done);
+
+    /// Absolute, lexically-normal, generic UTF-8 key; ASCII-lowercased on Windows for comparisons.
+    static auto normalizeKey(const fs::path& path) -> std::string;
+
+private:
+    void sortEntries();
+
+    fs::path configFile;
+    std::vector<Entry> items;
+    bool migrationDone = false;
+};

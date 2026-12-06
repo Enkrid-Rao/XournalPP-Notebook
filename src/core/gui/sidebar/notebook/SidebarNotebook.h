@@ -23,6 +23,8 @@
 #include "gui/IconNameHelper.h"                   // for IconNameHelper
 #include "gui/sidebar/AbstractSidebarPage.h"      // for AbstractSidebarPage
 #include "gui/sidebar/notebook/NotebookColors.h"  // for NotebookColors
+#include "gui/sidebar/notebook/NotebookFs.h"      // for PageTemplate
+#include "gui/sidebar/notebook/NotebookRegistry.h"  // for NotebookRegistry
 #include "gui/sidebar/notebook/NotebookUiState.h"  // for NotebookUiState
 #include "model/DocumentChangeType.h"             // for DocumentChangeType
 
@@ -129,16 +131,30 @@ private:
     void activateRow(GtkWidget* row);
     void openPage(const fs::path& path);
     fs::path currentDocumentPath() const;
-    auto folderRelativeKey(const fs::path& folder) const -> std::string;
+    auto notebookRootFor(const fs::path& path) const -> fs::path;
+    auto colorKeyFor(const fs::path& notebookRoot, const fs::path& folder) const -> std::string;
+    auto pageTemplate() const -> NotebookFs::PageTemplate;
 
-    FolderRow createFolderRow(const fs::path& dir, int level, ColorU8 color, const std::string& relativeKey);
-    GtkWidget* createPageRow(const fs::path& file, int depth, ColorU8 color, const std::string& parentName);
+    // Notebook library actions
+    void openNotebookChooser();
+    void openFirstPageFor(const fs::path& folder);
+    void newSectionFor(const fs::path& notebook);
+    void newPageFor(const fs::path& folder);
+    void removeNotebookFromList(const fs::path& notebook);
+    void migrateRegistryIfNeeded();
+    void scrollToRow(GtkWidget* row);
+
+    FolderRow createFolderRow(const fs::path& dir, const fs::path& notebookRoot, int level, ColorU8 color,
+                              const std::string& colorKey);
+    GtkWidget* createPageRow(const fs::path& file, int depth, ColorU8 color, const std::string& parentName,
+                             const fs::path& notebookRoot);
     /// Registers a rendered colour for the generated tile/wash/accent CSS and returns its key.
     auto registerColor(ColorU8 color) -> std::string;
     /// Attaches the theme + generated colour providers to a widget subtree (providers do not inherit).
     void attachProviders(GtkWidget* widget);
     void toggleFolderRow(GtkWidget* row);
     void showFolderMenu(GtkWidget* row, GdkEventButton* event);
+    void showPageMenu(GtkWidget* row, GdkEventButton* event);
     void changeColorFor(const fs::path& folder, ColorU8 currentColor);
     void applyManualOverride(const fs::path& folder, ColorU8 color);
     void resetColorFor(const fs::path& folder);
@@ -151,8 +167,13 @@ private:
     static void onRefreshClicked(GtkButton* button, SidebarNotebook* self);
     static void onHeaderCollapseClicked(GtkButton* button, SidebarNotebook* self);
     static void onDockCloseClicked(GtkButton* button, SidebarNotebook* self);
+    static void onHeaderOpenClicked(GtkButton* button, SidebarNotebook* self);
     static void onChangeColorActivated(GtkMenuItem* item, SidebarNotebook* self);
     static void onResetColorActivated(GtkMenuItem* item, SidebarNotebook* self);
+    static void onNewSectionActivated(GtkMenuItem* item, SidebarNotebook* self);
+    static void onNewPageActivated(GtkMenuItem* item, SidebarNotebook* self);
+    static void onOpenFirstPageActivated(GtkMenuItem* item, SidebarNotebook* self);
+    static void onRemoveNotebookActivated(GtkMenuItem* item, SidebarNotebook* self);
 
     static gboolean selfTestTick(gpointer data);
     static gboolean selfTestStart(gpointer data);
@@ -164,6 +185,7 @@ private:
     GtkWidget* header = nullptr;
     GtkWidget* headerIcon = nullptr;
     GtkWidget* headerLabel = nullptr;
+    GtkWidget* headerOpenButton = nullptr;
     GtkWidget* headerCollapseButton = nullptr;
     GtkWidget* headerCloseButton = nullptr;
     GtkWidget* notebooksLabel = nullptr;
@@ -182,6 +204,7 @@ private:
     IconNameHelper iconNameHelper;
     std::unique_ptr<NotebookColors> colors;
     std::unique_ptr<NotebookUiState> uiState;
+    std::unique_ptr<NotebookRegistry> registry;
     GtkCssProvider* themeProvider = nullptr;
     /// Per-rebuild colour rules for tiles, selection wash/strip and accent glyphs.
     GtkCssProvider* colorProvider = nullptr;
@@ -189,9 +212,6 @@ private:
 
     std::function<void()> onDockClose;
 
-    /// Root of the scanned tree. Set from the first document path and kept while
-    /// the user navigates inside it, otherwise a file opened from elsewhere resets it.
-    fs::path workspaceRoot;
     std::set<std::string> expandedFolders;
     /// path-key -> row; used to highlight the current document.
     std::map<std::string, GtkWidget*> pageRows;
@@ -209,12 +229,10 @@ private:
     ColorU8 sidebarBackground{0xF6, 0xF6, 0xF6};
     bool darkTheme = false;
     bool cssDarkBuilt = false;
-    std::string rootColorKey;
-    std::string headerFgClass;
 
+    int notebookCount = 0;
     int folderCount = 0;
     int pageCount = 0;
-    fs::path uiStateRoot;
     guint expansionSaveSource = 0;
     guint rootPollSource = 0;
     fs::path lastDocPath;
@@ -229,6 +247,7 @@ private:
     int selfTestFail = 0;
     fs::path selfTestPagePath;
     fs::path selfTestFolderPath;
+    fs::path selfTestNotebookRoot;
     size_t selfTestHeadingPage = 0;
     bool sideEffectLogged = false;
     bool jumpingToHeading = false;

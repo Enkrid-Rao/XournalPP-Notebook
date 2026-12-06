@@ -1,0 +1,224 @@
+# P10 — Notebook library + creation actions
+
+Status: **implemented on `master`** (P10 commit, after `07fbfa6`). Supersedes the “root = directory of
+the current document” model of P9. The standalone dock, Ctrl+B/F12 split, A1/A3 behaviour and the V2
+appearance tokens stay.
+
+## 0. Implemented result
+
+![two recorded notebooks](phase0/p10-library.png)
+
+The left sidebar is now a **notebook library**: each recorded notebook is a row, its sections are
+children, and `.xopp` files are pages. The current page (1.1 寄存器) is marked only by a 2 px
+notebook-colour strip; rows are 36 px (no pill, no wash, no filled icon).
+
+Empty state (no notebook recorded): the `+` stays available, the footer stays at the bottom:
+
+![empty library](phase0/p10-empty.png)
+
+Verified on the local build:
+
+| Check | Result |
+|---|---|
+| `XOPP_NOTEBOOK_SELFTEST=all` | 26 / 26 PASS (notebook tree, search, outline, autosave, selection) |
+| `XOPP_NOTEBOOK_SELFTEST=registry` | 13 / 13 PASS (add/dedupe/save/reload/missing/remove/migration flag) |
+| `XOPP_NOTEBOOK_SELFTEST=create` | 9 / 9 PASS (section, blank page XML, duplicate, copy collision, validation) |
+| `XOPP_NOTEBOOK_SELFTEST=dock` | 5 / 5 PASS (Ctrl+B/F12/width, unchanged) |
+| Migration | first launch with a document and no `notebooks.ini` records each immediate subdirectory of the document directory; legacy `[expanded]` keys are converted to absolute paths (verified) |
+| Generated blank `.xopp` | opens in Xournal++ (`Test Page.xopp` title, one page) |
+| Dialogs | open-notebook folder chooser, section name, new-page blank/copy modes and remove confirmation implemented and exercised; blank page created through the dialog |
+| Selected row | 36 px, 2 px colour strip only; no pill/wash/filled icon |
+| Empty state | `+` remains, hint + `ON THIS PAGE`, footer at the bottom |
+
+
+## 1. Approved model
+
+- A **notebook** is a directory the user opens once; it is recorded in `notebooks.ini` and stays in
+  the sidebar until removed from the list. Files are never deleted by the app.
+- A **section** is a subdirectory of a notebook.
+- A **page** is a `.xopp` file in a notebook root or section.
+- The dock shows **all recorded notebooks** at once (`NOTEBOOKS`), each expandable to sections/pages.
+  There is no single “root” derived from the open document any more.
+- `+` in the dock header = **Open notebook** (folder chooser). No “new notebook directory” action;
+  the user can create a folder in the chooser if needed.
+- Click a notebook/section = expand/collapse. Double-click = open its first `.xopp` (recursive);
+  if empty, offer “new page”.
+- Right-click entries:
+  - notebook: New section…, New page…, Open first page, Remove from list, Change color…, Reset color.
+  - section: New page…, Open first page, Change color…, Reset color.
+  - page: Open, New page (this folder), Show in file manager.
+- New page dialog has two modes: **blank `.xopp`** (name + one page) and **copy an existing
+  `.xopp`** into the target folder (collision → `name (2).xopp`). Copy, never move.
+- No rename/delete/move of files or directories in this round. “Remove from list” only forgets the
+  directory.
+
+## 2. Appearance changes (post-P9 review)
+
+- page rows: 40 → **36 px**, two lines kept but compact (title 13/600, meta 11 muted);
+- folder rows: 36 px unchanged;
+- the selected/current page row has **no extra height**, no pill/wash, no filled icon; only a
+  **2 px** notebook-color left strip (the 3 px strip/wash/gradient classes are removed from the
+  selected state);
+- header title becomes **Notebooks** (translated), no root color dot; add button on the left of the
+  collapse button;
+- footer counts notebooks and files: `N notebooks · M files` (translated singular/plural);
+- empty state when no notebooks: “No notebooks yet. Click + to open one.”
+
+## 3. Storage
+
+`<config>/notebooks.ini` (new):
+
+```ini
+# Notebook directories shown in the sidebar. Removing a line only forgets the directory.
+[notebooks]
+D%3A%5CNotes%5C%E6%B1%87%E7%BC%96%E8%AF%AD%E8%A8%80=1
+...
+[meta]
+migrated=1
+```
+
+- keys = `NotebookColors::escapeKey()` of the normalized absolute UTF-8 path; value `1`.
+- display order = file name, `g_utf8_collate`.
+- missing directories stay in the file, are skipped by the tree and logged.
+- migration is one-shot: if the registry has never been written and a document is open, add each
+  immediate subdirectory of the document's directory as a notebook; then mark `migrated=1`.
+  Old `[expanded]` keys are relative to that directory and are converted to absolute paths once.
+
+`notebook-ui.ini` keeps `[dock] visible/width` and `[expanded]` (now absolute folder paths).
+
+`notebook-colors.ini` keys become `<normalized notebook path>` for notebooks and
+`<normalized notebook path>/<relative section path>` for sections. Old relative overrides are not
+migrated (the user has no manual overrides); automatic colors are stable per path.
+
+## 4. Component interfaces
+
+### NotebookRegistry (`src/core/gui/sidebar/notebook/NotebookRegistry.{h,cpp}`)
+
+```cpp
+class NotebookRegistry {
+public:
+    enum class AddResult { Added, AlreadyPresent, Invalid };
+    struct Entry { fs::path path; bool missing = false; };
+
+    explicit NotebookRegistry(fs::path configFile);
+    auto load() -> bool;
+    auto save() const -> bool;
+    void refreshMissing();
+    auto entries() const -> const std::vector<Entry>&;
+    auto add(const fs::path& path) -> AddResult;   // does not save
+    auto remove(const fs::path& path) -> bool;     // does not save
+    auto contains(const fs::path& path) const -> bool;
+    void clear();
+    auto configFilePath() const -> const fs::path&;
+    auto isMigrationDone() const -> bool;
+    void setMigrationDone(bool done);
+    static auto normalizeKey(const fs::path& path) -> std::string;
+};
+```
+
+- no GTK dependency; glib + filesystem only.
+- `normalizeKey`: absolute + `lexically_normal` + generic UTF-8; lowercase ASCII on Windows.
+- atomic save (temp + rename), same pattern as `NotebookUiState`.
+
+### NotebookFs (`src/core/gui/sidebar/notebook/NotebookFs.{h,cpp}`)
+
+Pure filesystem helpers used by the dialog and the dock.
+
+```cpp
+namespace NotebookFs {
+enum class Error { None, InvalidName, AlreadyExists, NoSuchDirectory, NotADirectory,
+                   PermissionDenied, IoError };
+struct Result { Error error; fs::path path; std::string message; explicit operator bool() const; };
+struct PageTemplate { double width = 612.0; double height = 792.0; std::string background = "#ffffffff"; };
+
+auto trimmed(const std::string&) -> std::string;
+auto validateName(const std::string&) -> std::optional<std::string>; // localized reason
+auto pageFileName(const std::string&) -> std::string;               // adds .xopp
+auto createSection(const fs::path& notebook, const std::string& name) -> Result;
+auto createBlankPage(const fs::path& folder, const std::string& name, const PageTemplate&) -> Result;
+auto copyExistingPage(const fs::path& source, const fs::path& folder) -> Result;
+auto findFirstPage(const fs::path& folder) -> fs::path;             // recursive, sorted
+}
+```
+
+- names: trim; reject empty, `.`/`..`, `< > : " / \ | ? *`, control chars, trailing dot/space,
+  Windows reserved device names, > 120 UTF-8 bytes.
+- blank page: plain-XML `.xopp`, one page, `<background type="solid" color="..."/>`, empty layer.
+- copy: unique target, never overwrite; `fs::copy_file`.
+- all conversions UTF-8→path via `fs::path(xoj::util::utf8(s))`, path→UTF-8 via
+  `std::string(char_cast(p.u8string()))`.
+
+### NotebookDialogs (`src/core/gui/sidebar/notebook/NotebookDialogs.{h,cpp}`)
+
+```cpp
+namespace NotebookDialogs {
+struct NewPageRequest { enum class Mode { Blank, Copy }; Mode mode = Mode::Blank;
+                        std::string name; fs::path source; };
+
+auto chooseNotebookDirectory(GtkWindow* parent, fs::path* out) -> bool;
+auto askSectionName(GtkWindow* parent, const std::string& notebookName, std::string* out) -> bool;
+auto askNewPage(GtkWindow* parent, const fs::path& folder, NewPageRequest* out) -> bool;
+auto confirmRemoveNotebook(GtkWindow* parent, const fs::path& path) -> bool;
+void showError(GtkWindow* parent, const std::string& title, const std::string& message);
+}
+```
+
+- uses `GtkFileChooserNative`; `.xopp` filter for the source picker;
+- OK stays insensitive while the current mode is invalid; inline error label;
+- all user strings with `_()`.
+
+## 5. Dock integration (T4, lead)
+
+- `SidebarNotebook` owns a `NotebookRegistry`; `buildTree()` iterates `entries()`:
+  notebook rows at depth 0, sections at depth 1, pages at depth 2 (a page directly in the notebook
+  root is rendered at depth 2, aligned with section pages, parent meta = notebook name).
+- Colors: notebook keys resolved as one sibling group; section keys resolved per notebook; pages
+  inherit. The old root color/header dot is removed.
+- `+` button → `chooseNotebookDirectory` → `registry.add` + save → rebuild → expand/scroll.
+- Context menus: new section/page, open first page, remove notebook, colors; page menu.
+- New section/page flows use `NotebookFs`; on success expand ancestors, rebuild, open new page.
+- Expansion state: absolute folder path strings; migration as in §3; `NotebookUiState` unchanged
+  API, only the sidebar writes absolute keys.
+- `findFirstPage` on double-click; empty → new page dialog.
+- Footer: notebook count + file count; empty state; search/outline unchanged, ancestor marking stops
+  at the notebook root.
+- Selftests: new `create` mode (temporary notebook dir under the test root), registry test, and a
+  rewritten `all` mode that uses a dedicated test registry (env
+  `XOPP_NOTEBOOK_SELFTEST_REGISTRY`) so the user's notebook list is never touched.
+
+## 6. Task split (actual)
+
+| Task | Owner | Files / result |
+|---|---|---|
+| T1 registry | agent-1 | `NotebookRegistry.{h,cpp}` (header by lead), 334 lines, self-tested |
+| T2 filesystem | agent-2 | `NotebookFs.{h,cpp}` (header by lead), 519 lines, 120-check scratch harness |
+| T3 dialogs | agent-3 | `NotebookDialogs.{h,cpp}` (header by lead), 491 lines; Add icon by lead |
+| T4 dock integration | lead | `SidebarNotebook.{h,cpp}`, `NotebookRow.cpp`, header/menus/po/CMake |
+| T5 verification | lead | selftest modes `registry`/`create`, all/dock regression, evidence/docs |
+
+New files are picked up by the existing CMake GLOB after `fork/scripts/configure.sh`.
+
+## 7. Implementation notes, deviations and limitations
+
+1. **No “new notebook” folder action.** The `+` button opens a directory chooser; the user can create
+   a folder in that dialog. This is the approved “打开笔记本” replacement.
+2. **Blank-area creation.** There is no literal right-click handler on the empty list background. In a
+   notebook without sections, right-click the notebook row and choose “New page…”; right-clicking any
+   page row also offers “New page in this folder…”. This covers the requested flow with one entry
+   point that is never ambiguous when several notebooks are listed.
+3. **Missing notebooks.** A recorded directory that has disappeared stays in `notebooks.ini` (so it
+   returns when the drive is reconnected) but is skipped in the tree; there is no warning row yet.
+4. **Copy, never move.** “Copy an existing .xopp” copies the file into the target folder with a
+   ` (2)`, ` (3)`, … suffix on collision and opens the copy; the source is untouched.
+5. **No rename/delete/move.** “Remove from list…” only forgets the directory; files are never deleted.
+6. **Selected row.** Page and folder rows are 36 px. The current page is marked by a 2 px
+   notebook-colour strip only; the P9 pill/wash/gradient and the filled page icon are gone.
+7. **Colours/expansion keys** are absolute-path based. Old relative `[expanded]` keys are converted by
+   the one-shot migration; old relative colour overrides are not migrated (this profile has none).
+8. Page meta keeps the current document's page count only; other page rows show the parent name.
+9. Selftests that exercise the tree need a dedicated registry:
+   `XOPP_NOTEBOOK_SELFTEST_REGISTRY=D:\Temp\xopp-p3-test\test-notebooks.ini` (the `all` mode can add
+   the test notebook to it, but never to the user's list).
+10. The registry file is `<config>/notebooks.ini`; dock visibility/width and absolute expansion keys
+    stay in `<config>/notebook-ui.ini`. `notebook-colors.ini` keys are
+    `<normalized notebook path>` / `<normalized notebook path>/<relative section>`.

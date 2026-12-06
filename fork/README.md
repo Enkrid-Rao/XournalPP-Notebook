@@ -56,6 +56,7 @@ C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts
 | `docs/08-storage-decision.md` | **存储格式决策**:业界对照(KeyFile / .vscode / .obsidian / mpv)、为何选 INI + 哈希派生 |
 | `docs/09-autosave.md` | **A 线**:真自动保存改造(就地覆盖)、`deleteLastAutosaveFile` 误删陷阱、验收 8 条 |
 | `docs/10-notebook-dock-phase0.md` | **P9 Phase 0**:Notebook Dock 独立挂载方案 + V1/V2 外观稿、图标清单与许可、风险与验收计划 |
+| `docs/11-notebook-library.md` | **P10**:笔记本库(打开/记录多个目录)、新建分区/页面、打开已有文件、迁移与验收 |
 
 ## 脚本
 

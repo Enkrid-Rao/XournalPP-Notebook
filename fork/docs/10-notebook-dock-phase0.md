@@ -1,6 +1,6 @@
 # P9 — standalone Notebook Dock + V2 appearance
 
-Status: **implemented on `master`** (P9 commit, after `0d8e21a`). This document started as the
+Status: **implemented on `master`** (P9 commit, after `0d8e21a`). **P10 supersedes the tree model**: notebooks are now opened/recorded in a library (`notebooks.ini`) and the selected row is a 2 px strip with 36 px rows; see `11-notebook-library.md`. This document started as the
 Phase 0 plan and now records the implementation, the measured results and the deviations from the plan.
 The V1 mockups remain design-only; the shipped direction is V2 with the round-2 adjustments.
 

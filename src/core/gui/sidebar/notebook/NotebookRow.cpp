@@ -47,7 +47,7 @@ auto labelClass(Kind kind, int headingLevel) -> const char* {
 auto rowHeight(Kind kind) -> int {
     switch (kind) {
         case Kind::Page:
-            return 40;
+            return 36;
         case Kind::Heading:
             return 32;
         default:

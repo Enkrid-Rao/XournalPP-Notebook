@@ -3,6 +3,37 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-06 — **P10 通过:笔记本库 + 新建动作**
+
+- 提交:P10(本轮唯一 commit,hash 见 git log)。
+- 结构:
+  - 侧栏从“扫描当前文档所在目录”改为 **NotebookRegistry**:`notebooks.ini` 记录所有笔记本绝对路径;
+    顶部 `+` = 打开笔记本(目录选择器),多本并列显示,可展开/收起;右键“从列表移除”只忘记录、不删文件。
+  - 首次启动且已有文档、registry 为空时,把当前文档目录的直接子目录一次性记为笔记本;
+    旧的相对 `[expanded]` 键转换为绝对路径(之后不再自动迁移)。
+  - 展开状态改用绝对路径键;颜色键改为“笔记本路径 + 相对路径”;`notebook-ui.ini` 仍存 dock 可见/宽度。
+- 新建:
+  - 右键笔记本 → 新建分区 / 新建页面 / 打开第一个页面 / 从列表移除 / 颜色;
+    右键分区 → 新建页面 / 打开第一个页面 / 颜色;右键页面 → 打开 / 在此文件夹新建页面。
+  - 新建页面对话框两种模式:空白 `.xopp`(当前页纸张尺寸,否则 612×792;plain XML)和复制已有 `.xopp`
+    (重名 ` (2)`、` (3)`;不移动原文件);创建后展开父级、打开并选中。
+  - 双击笔记本/分区打开第一个 `.xopp`;空目录提示新建;对话框本地化。
+- 外观(按 review 调整):
+  - page/folder/heading 行高全部 **36 / 36 / 32**;page 两行压紧;
+  - 当前页不再加 pill/底色/实心图标,只留 **2 px** 笔记本/分区色左条;与其它页同高;
+  - 头部标题“笔记本”,新增 Fluent Add 图标;空状态提示 + 底部计数 `N 笔记本 · M 文件`;
+  - 深色主题 token 不变。
+- 测试:
+  - `XOPP_NOTEBOOK_SELFTEST=all` **26/26**、`registry` **13/13**、`create` **9/9**、`dock` **5/5**;
+  - 迁移实测(自动记录 NotebookA + 转换旧 expanded);空白 `.xopp` 能被 Xournal++ 正常打开;
+  - 打开笔记本目录、空状态、选中行、多笔记本树均有截图证据;Ctrl+B/F12/A1/A3 不受影响。
+- 上游 diff:新增 `NotebookRegistry/NotebookFs/NotebookDialogs` 3 组文件 + Fluent Add 图标 + po;
+  `SidebarNotebook/NotebookRow` 改造;MainWindow/Control 沿用 P9 不动。
+- 证据:`build/evidence/P10-*`、`fork/docs/phase0/p10-*.png`、`fork/docs/11-notebook-library.md`。
+- HUMAN:真实目录选择器/网络盘/权限、超大笔记本数量、缺失目录(目前只保留记录、树中跳过)、
+  字面“空白处右键”未做(由右键笔记本行覆盖)。
+
+---
 
 ## 2026-12-05 — **P9 通过:独立 Notebook Dock + V2 外观**
 

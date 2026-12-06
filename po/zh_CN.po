@@ -4733,3 +4733,228 @@ msgstr "笔记本停靠栏"
 #: ../src/core/gui/sidebar/notebook/SidebarNotebook.cpp
 msgid "Hide notebook dock (Ctrl+B)"
 msgstr "隐藏笔记本停靠栏 (Ctrl+B)"
+
+#: P10 notebook library
+msgid "Open notebook"
+msgstr "打开笔记本"
+
+#: P10 notebook library
+msgid "Open notebook…"
+msgstr "打开笔记本…"
+
+#: P10 notebook library
+msgid "No notebooks yet. Click + to open a folder."
+msgstr "还没有笔记本，点击 + 打开一个文件夹。"
+
+#: P10 notebook library
+msgid "Notebooks"
+msgstr "笔记本"
+
+#: P10 notebook library
+msgid "Recorded notebook directories"
+msgstr "已记录的笔记本目录"
+
+#: P10 notebook library
+msgid "New section"
+msgstr "新建分区"
+
+#: P10 notebook library
+msgid "New section…"
+msgstr "新建分区…"
+
+#: P10 notebook library
+msgid "Create a section in \"%s\""
+msgstr "在“%s”中新建分区"
+
+#: P10 notebook library
+msgid "New page"
+msgstr "新建页面"
+
+#: P10 notebook library
+msgid "New page…"
+msgstr "新建页面…"
+
+#: P10 notebook library
+msgid "New page in this folder…"
+msgstr "在此文件夹中新建页面…"
+
+#: P10 notebook library
+msgid "Open first page"
+msgstr "打开第一个页面"
+
+#: P10 notebook library
+msgid "Remove from list…"
+msgstr "从列表中移除…"
+
+#: P10 notebook library
+msgid "Remove this notebook from the sidebar?"
+msgstr "从侧边栏移除此笔记本？"
+
+#: P10 notebook library
+msgid "The directory and its files are not deleted."
+msgstr "目录及其文件不会被删除。"
+
+#: P10 notebook library
+msgid "Remove"
+msgstr "移除"
+
+#: P10 notebook library
+msgid "Blank .xopp"
+msgstr "空白 .xopp"
+
+#: P10 notebook library
+msgid "Copy an existing .xopp"
+msgstr "复制已有 .xopp"
+
+#: P10 notebook library
+msgid "Choose file…"
+msgstr "选择文件…"
+
+#: P10 notebook library
+msgid "Choose"
+msgstr "选择"
+
+#: P10 notebook library
+msgid "Choose an existing .xopp file"
+msgstr "选择一个已有的 .xopp 文件"
+
+#: P10 notebook library
+msgid "OK"
+msgstr "确定"
+
+#: P10 notebook library
+msgid "That directory does not exist or is not a folder."
+msgstr "该目录不存在或不是文件夹。"
+
+#: P10 notebook library
+msgid "notebook"
+msgstr "笔记本"
+
+#: P10 notebook library
+msgid "notebooks"
+msgstr "笔记本"
+
+#: P10 notebook library
+msgid "file"
+msgstr "文件"
+
+#: P10 notebook library
+msgid "files"
+msgstr "文件"
+
+#: P10 notebook library
+msgid "The name is empty."
+msgstr "名称不能为空。"
+
+#: P10 notebook library
+msgid "The name \".\" or \"..\" is not allowed."
+msgstr "名称不能是“.”或“..”。"
+
+#: P10 notebook library
+msgid "The name is too long (maximum 120 bytes)."
+msgstr "名称太长（最多 120 字节）。"
+
+#: P10 notebook library
+msgid "The name must not contain control characters or any of the characters < > : \" / \\ | ? *"
+msgstr "名称不能包含控制字符或以下字符：< > : \" / \\ | ? *"
+
+#: P10 notebook library
+msgid "The name must not end with a dot or a space."
+msgstr "名称不能以点或空格结尾。"
+
+#: P10 notebook library
+msgid "The name is a reserved Windows device name (CON, PRN, AUX, NUL, COM1-9, LPT1-9)."
+msgstr "该名称是 Windows 保留设备名（CON、PRN、AUX、NUL、COM1-9、LPT1-9）。"
+
+#: P10 notebook library
+msgid "The folder does not exist."
+msgstr "文件夹不存在。"
+
+#: P10 notebook library
+msgid "The selected path is not a folder."
+msgstr "所选路径不是文件夹。"
+
+#: P10 notebook library
+msgid "Permission denied."
+msgstr "权限不足。"
+
+#: P10 notebook library
+msgid "The section folder could not be created."
+msgstr "无法创建分区文件夹。"
+
+#: P10 notebook library
+msgid "A folder with this name already exists."
+msgstr "已存在同名文件夹。"
+
+#: P10 notebook library
+msgid "The page could not be created."
+msgstr "无法创建页面。"
+
+#: P10 notebook library
+msgid "A page with this name already exists."
+msgstr "已存在同名页面。"
+
+#: P10 notebook library
+msgid "The selected file does not exist."
+msgstr "所选文件不存在。"
+
+#: P10 notebook library
+msgid "The selected file is not a valid page."
+msgstr "所选文件不是有效页面。"
+
+#: P10 notebook library
+msgid "Only .xopp files can be copied as pages."
+msgstr "只能复制 .xopp 文件作为页面。"
+
+#: P10 notebook library
+msgid "The page could not be copied."
+msgstr "无法复制页面。"
+
+
+#: P10 notebook library
+msgid "Change color…"
+msgstr "更改颜色…"
+
+#: P10 notebook library
+msgid "Reset to automatic"
+msgstr "恢复自动颜色"
+
+#: P10 notebook library
+msgid "Notebook color"
+msgstr "笔记本颜色"
+
+#: P10 notebook library
+msgid "Collapse notebook tree"
+msgstr "收起笔记本树"
+
+#: P10 notebook library
+msgid "Expand notebook tree"
+msgstr "展开笔记本树"
+
+#: P10 notebook library
+msgid "Refresh notebook tree"
+msgstr "刷新笔记本树"
+
+#: P10 notebook library
+msgid "Search notes"
+msgstr "搜索笔记"
+
+#: P10 notebook library
+msgid "Search notes (Ctrl+Alt+F)"
+msgstr "搜索笔记 (Ctrl+Alt+F)"
+
+#: P10 notebook library
+msgid "NOTEBOOKS"
+msgstr "笔记本"
+
+#: P10 notebook library
+msgid "ON THIS PAGE"
+msgstr "本页大纲"
+
+#: P10 notebook library
+msgid "No headings on this page"
+msgstr "本页没有标题"
+
+#: P10 notebook library
+msgid "Notebook"
+msgstr "笔记本"
