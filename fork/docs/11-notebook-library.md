@@ -337,3 +337,14 @@ selection without changing row metrics:
 The CSS is generated per registered colour key in `rebuildColorCss()`, so it follows notebook /
 section colour overrides automatically. Verified visually on `openme` (green tint/rail/glyph) and
 by the full 60-check selftest suite.
+
+## 12. P14 (2026-12-06) — page context menu: no Open, Delete file
+
+- Page rows are still opened by a single click; the context menu no longer duplicates “Open”.
+- Page context menu: **New page in this folder…** + separator + **Delete file…**.
+- Delete asks for confirmation (full path, “The file will be moved to the recycle bin.”) and uses
+  g_file_trash; the tree is rebuilt and the file remains recoverable from the recycle bin.
+- If the file is the currently open document, deletion is refused with a message asking to open
+  another page first, so autosave cannot recreate/overwrite a file that was moved away.
+- New Fluent trash icon; icon count is now 16/16. Verified end-to-end on a temp delete-me.xopp
+  (row disappeared, log: moved page to recycle bin) and all 60 selftests pass.

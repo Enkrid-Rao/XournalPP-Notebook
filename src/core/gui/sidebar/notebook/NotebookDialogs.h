@@ -41,6 +41,9 @@ auto confirmRemoveNotebook(GtkWindow* parent, const fs::path& path) -> bool;
 /// "Remove section from notebook" confirmation; only the record is removed.
 auto confirmRemoveSection(GtkWindow* parent, const fs::path& path) -> bool;
 
+/// "Delete page file" confirmation; the file is moved to the recycle bin.
+auto confirmDeletePage(GtkWindow* parent, const fs::path& path) -> bool;
+
 /// Wallet for filesystem/dialog errors.
 void showError(GtkWindow* parent, const std::string& title, const std::string& message);
 

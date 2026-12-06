@@ -5010,3 +5010,27 @@ msgstr "分区必须是笔记本内的目录。"
 #: P11 notebook sections
 msgid "This directory is already a section of the notebook."
 msgstr "该目录已经是此笔记本的分区。"
+
+#: P14 page delete
+msgid "Delete file…"
+msgstr "删除文件…"
+
+#: P14 page delete
+msgid "Delete this file?"
+msgstr "删除此文件？"
+
+#: P14 page delete
+msgid "The file will be moved to the recycle bin."
+msgstr "文件将被移到回收站，可从回收站恢复。"
+
+#: P14 page delete
+msgid "Cannot delete"
+msgstr "无法删除"
+
+#: P14 page delete
+msgid "This page is currently open. Open another page before deleting it."
+msgstr "此页面正在打开，请先打开其他页面再删除。"
+
+#: P14 page delete
+msgid "The file could not be moved to the recycle bin."
+msgstr "无法把文件移到回收站。"

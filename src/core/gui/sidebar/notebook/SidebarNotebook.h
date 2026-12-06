@@ -142,6 +142,7 @@ private:
     void addExistingSectionFor(const fs::path& notebook);
     void removeSectionFor(const fs::path& section);
     void newPageFor(const fs::path& folder);
+    void deletePageFor(const fs::path& page);
     void removeNotebookFromList(const fs::path& notebook);
     void scrollToRow(GtkWidget* row);
 

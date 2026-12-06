@@ -523,6 +523,24 @@ auto confirmRemoveSection(GtkWindow* parent, const fs::path& path) -> bool {
     return response == GTK_RESPONSE_OK;
 }
 
+auto confirmDeletePage(GtkWindow* parent, const fs::path& path) -> bool {
+    GtkWidget* dialog = gtk_message_dialog_new(
+            parent, static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
+            GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", _("Delete this file?"));
+    gtk_window_set_modal(GTK_WINDOW(dialog), true);
+
+    const std::string secondary = pathToUtf8(path) + "\n\n" + _("The file will be moved to the recycle bin.");
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", secondary.c_str());
+
+    gtk_dialog_add_button(GTK_DIALOG(dialog), _("Cancel"), GTK_RESPONSE_CANCEL);
+    gtk_dialog_add_button(GTK_DIALOG(dialog), _("Delete"), GTK_RESPONSE_OK);
+    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
+
+    const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
+    return response == GTK_RESPONSE_OK;
+}
+
 void showError(GtkWindow* parent, const std::string& title, const std::string& message) {
     if (message.empty()) {
         g_warning("XOPP-NOTEBOOK: %s", title.c_str());

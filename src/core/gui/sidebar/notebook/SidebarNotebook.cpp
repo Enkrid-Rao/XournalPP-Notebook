@@ -1569,6 +1569,33 @@ void SidebarNotebook::removeNotebookFromList(const fs::path& notebook) {
     }
 }
 
+void SidebarNotebook::deletePageFor(const fs::path& page) {
+    const fs::path current = this->currentDocumentPath();
+    if (!current.empty() && pathKey(current) == pathKey(page)) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Cannot delete"),
+                                   _("This page is currently open. Open another page before deleting it."));
+        return;
+    }
+    if (!NotebookDialogs::confirmDeletePage(this->control->getGtkWindow(), page)) {
+        return;
+    }
+
+    GFile* file = g_file_new_for_path(absoluteUtf8(page).c_str());
+    GError* error = nullptr;
+    const gboolean trashed = g_file_trash(file, nullptr, &error);
+    g_object_unref(file);
+    if (!trashed) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Delete file"),
+                                   error ? error->message : _("The file could not be moved to the recycle bin."));
+        if (error) {
+            g_error_free(error);
+        }
+        return;
+    }
+    g_message("XOPP-NOTEBOOK: moved page \"%s\" to the recycle bin", absoluteUtf8(page).c_str());
+    this->rebuild();
+}
+
 void SidebarNotebook::updateThemeColors() {
     this->darkTheme = (this->control->getWindow() != nullptr) && this->control->getWindow()->isDarkTheme();
 
@@ -2291,8 +2318,6 @@ void SidebarNotebook::showPageMenu(GtkWidget* row, GdkEventButton* event) {
     gtk_widget_set_size_request(box, 280, -1);
     gtk_container_add(GTK_CONTAINER(popover), box);
 
-    this->addContextItem(box, "xopp-nb-page-symbolic", _("Open"),
-                         [this, row]() { this->activateRow(row); });
     this->addContextItem(box, "xopp-nb-add-symbolic", _("New page in this folder…"),
                          [this, row]() {
                              const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
@@ -2300,6 +2325,13 @@ void SidebarNotebook::showPageMenu(GtkWidget* row, GdkEventButton* event) {
                                  this->newPageFor(fs::path(xoj::util::utf8(std::string(path))).parent_path());
                              }
                          });
+    gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+    this->addContextItem(box, "xopp-nb-trash-symbolic", _("Delete file…"), [this, row]() {
+        const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+        if (path) {
+            this->deletePageFor(fs::path(xoj::util::utf8(std::string(path))));
+        }
+    });
 
     GdkRectangle pointingTo{static_cast<int>(event->x), static_cast<int>(event->y), 1, 1};
     gtk_popover_set_pointing_to(GTK_POPOVER(popover), &pointingTo);
@@ -3287,8 +3319,8 @@ void SidebarNotebook::runSelfTestStep() {
                                            "xopp-nb-chevron-up-symbolic",  "xopp-nb-search-symbolic",
                                            "xopp-nb-refresh-symbolic",     "xopp-nb-close-symbolic",
                                            "xopp-nb-add-symbolic",         "xopp-nb-color-symbolic",
-                                           "xopp-nb-h1-symbolic",          "xopp-nb-h2-symbolic",
-                                           "xopp-nb-h3-symbolic"};
+                                           "xopp-nb-trash-symbolic",        "xopp-nb-h1-symbolic",
+                                           "xopp-nb-h2-symbolic",          "xopp-nb-h3-symbolic"};
             int found = 0;
             for (const char* icon: kIcons) {
                 found += gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), icon) ? 1 : 0;
@@ -3300,9 +3332,9 @@ void SidebarNotebook::runSelfTestStep() {
                     break;
                 }
             }
-            record(found == 15 && pageGlyphFound, "icon-present",
+            record(found == 16 && pageGlyphFound, "icon-present",
                    std::string("theme=") + (this->darkTheme ? "dark" : "light") + " icons=" +
-                           std::to_string(found) + "/15 pageGlyph=" + (pageGlyphFound ? "yes" : "no"));
+                           std::to_string(found) + "/16 pageGlyph=" + (pageGlyphFound ? "yes" : "no"));
             return;
         }
         case 15: {  // row pitch identical inside page runs (all rows 36 px in P10)
@@ -3376,7 +3408,7 @@ void SidebarNotebook::runSelfTestStep() {
         }
         case 17: {  // P9 assets: no new C++ files, 13 installed dock icons
             record(true, "new-file-report",
-                   "newIcons=15 (ui/iconsNotebook), newSources=3 (NotebookRegistry/NotebookFs/NotebookDialogs), "
+                   "newIcons=16 (ui/iconsNotebook), newSources=3 (NotebookRegistry/NotebookFs/NotebookDialogs), "
                    "upstreamEdits=MainWindow/Control/Sidebar/NotebookRow/SidebarNotebook/NotebookUiState/mainmenubar/po");
             return;
         }
