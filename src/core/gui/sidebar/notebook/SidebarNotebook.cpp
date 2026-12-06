@@ -534,6 +534,7 @@ void SidebarNotebook::rebuildColorCss() {
         return;
     }
     const double tileAlpha = this->darkTheme ? 0.24 : 0.15;
+    const double selectedAlpha = this->darkTheme ? 0.24 : 0.13;
     std::string css;
     for (const auto& [key, color]: this->usedColors) {
         const ColorU8 tile = NotebookColors::blend(color, this->sidebarBackground, tileAlpha);
@@ -541,10 +542,19 @@ void SidebarNotebook::rebuildColorCss() {
         css += ".lw-notebook .lw-tile-" + key + " { background-color: " + NotebookColors::colorToCss(tile) +
                "; color: " + fg + "; }\n";
         css += ".lw-notebook .lw-fg-" + key + " { color: " + fg + "; }\n";
-        // The open page is located by a 2 px strip only: no pill, wash, gradient or icon change.
+        // The open page gets a coloured left rail, a soft tint and a coloured page glyph; the row
+        // height/padding are unchanged so switching pages never shifts the tree.
+        const std::string selectedBg = "rgba(" + std::to_string(color.red) + ", " +
+                                       std::to_string(color.green) + ", " + std::to_string(color.blue) + ", " +
+                                       std::to_string(selectedAlpha) + ")";
         css += ".lw-notebook .lw-row-header.lw-selected.lw-v2sel-" + key +
-               " { background-image: linear-gradient(to bottom, " + fg + ", " + fg +
-               "); background-size: 2px 36px; background-position: 0 8px; background-repeat: no-repeat; }\n";
+
+               " { background-color: " + selectedBg + "; background-image: linear-gradient(to bottom, " + fg +
+
+               ", " + fg + "); background-size: 4px 40px; background-position: 0 6px; background-repeat: no-repeat; }\n";
+        css += ".lw-notebook .lw-row-header.lw-selected.lw-v2sel-" + key + " .lw-page-glyph { color: " + fg +
+
+               "; opacity: 1.0; }\n";
     }
     GError* error = nullptr;
     gtk_css_provider_load_from_data(this->colorProvider, css.c_str(), -1, &error);

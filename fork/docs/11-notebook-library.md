@@ -322,3 +322,18 @@ P11's sizes and GtkMenu were still too small / unclickable in use. P12 supersede
   produces the normal single-click expand/collapse; it no longer opens a file or rebuilds the tree.
 - Selftests: 26 + 19 + 9 + 5 + 1 = 60, all passing; row pitch 52, folderH 48/pageH 52, icons 22,
   H glyph 24.
+
+## 11. P13 (2026-12-06) — selected page colour emphasis
+
+P12 / P10.1 had reduced the selected page to a 2 px strip. P13 restores a clearly coloured
+selection without changing row metrics:
+
+- 4 px full-intensity colour rail on the left (40 px tall, inset 6 px);
+- 13 % (light) / 24 % (dark) tint of the page colour across the rounded row;
+- the page glyph itself is tinted with the section colour;
+- title, row height (52 px), padding and ellipsis are unchanged, so selecting another page never
+  shifts the tree.
+
+The CSS is generated per registered colour key in `rebuildColorCss()`, so it follows notebook /
+section colour overrides automatically. Verified visually on `openme` (green tint/rail/glyph) and
+by the full 60-check selftest suite.
