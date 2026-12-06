@@ -1,6 +1,11 @@
 # 持久化内核重构方案(P20):变更日志 + 后台检查点
 
-> **状态(2026-12-06 23:00):最终架构方案,待拍板后按 M0–M4 实施。**
+> **状态(2026-12-06 23:10):最终架构方案,已按 M0 开始实施。**
+> **M0 已落地并验证**:新增 `PersistenceService` 专用写盘线程,自动保存不再进入
+> `XournalScheduler`;GzOutputStream 256 KiB 缓冲 + gzip level 1;`ReplaceFileW` 原子替换
+> 取代整文件 `.bak` 拷贝;手动保存与自动保存用同一把写锁。4.3 MB XML 文档实测保存
+> 275–284 ms(此前 366–481 ms),全程 **0 次 UI 停顿**;`all` selftest 26/26。
+> **M1(Journal + 崩溃恢复)正在实施,未完成前不切换默认后端。**
 > 本方案取代 `13-autosave-performance-diagnosis.md` 里的 P0–P3 补丁式计划。
 > 不再「缩短定时器 / 调小间隔 / 限制频率」,而是把**整个持久化路径**从
 > 「UI 触发 → 全文档序列化 → 共享渲染线程写盘」改成
@@ -24,6 +29,24 @@
 
 自动保存的所有模式今后只决定「何时 checkpoint」;而「写入安全」由 journal 立即保证。
 这样无论文档多大,书写时都不会因为保存而加载、掉帧或断笔。
+
+---
+
+## 0.1 M0 已落地(基础设施层,非最终形态)
+
+已实现并验证(2026-12-06):
+
+| 项 | 实现 | 实测 |
+|---|---|---|
+| 保存线程 | 新 `PersistenceService` 专用 GThread + 队列;autosave 不再进 `XournalScheduler` | 保存期间渲染线程无排队 |
+| 序列化 | `GzOutputStream` 256 KiB 缓冲 + gzip level 1 | 4.3 MB XML:366–481 ms → **275–284 ms** |
+| 原子替换 | Windows `ReplaceFileW(temp,target,bak)`;不再整文件 copy `.bak` | `.bak` 为上一代,主文件有效 gzip XML |
+| 并发写 | `Control::saveMutex` 串行化自动保存与手动 `SaveJob` | 两路径不会同时写同一文件 |
+| 生命周期 | `clearPending()` 在换文档时丢弃未运行任务;关闭时 stop+join | 换文档/退出无残留任务 |
+| 回归 | 全量 selftest | **26/26 PASS**,UI stall **0** |
+
+> M0 只移除了「保存阻塞渲染/UI」与「整文件拷贝」;单次保存仍是全量的(约 275 ms/4.3 MB),
+> 且没有崩溃日志。**O(变化量)与崩溃安全由 M1/M2 完成,不能把 M0 当作最终交付。**
 
 ---
 

@@ -22,6 +22,7 @@
 #include "control/ToolHandler.h"                                 // for Tool...
 #include "control/actions/ActionDatabase.h"                      // for Acti...
 #include "control/jobs/AutosaveJob.h"                            // for Auto...
+#include "control/jobs/PersistenceService.h"                     // for PersistenceService
 #include "control/jobs/BaseExportJob.h"                          // for Base...
 #include "control/jobs/CustomExportJob.h"                        // for Cust...
 #include "control/jobs/PdfExportJob.h"                           // for PdfE...
@@ -153,8 +154,7 @@ void logAttempt(AutosaveMode mode, const char* action, const char* reason) {
 void queueAutosave(Control* c, AutosaveMode mode, const char* reason) {
     logAttempt(mode, "write", reason);
     auto* job = new AutosaveJob(c);
-    c->getScheduler()->addJob(job, JOB_PRIORITY_NONE);
-    job->unref();
+    c->getPersistence()->submit(job);  // takes over the initial reference
 }
 
 /// AFTER_DELAY is still decided by the page-refresh poll: one write once the document has been
@@ -219,6 +219,10 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool di
 
     this->scheduler = new XournalScheduler();
 
+    // Writes run on their own thread: a save must never queue behind/block a page render.
+    this->persistence = std::make_unique<PersistenceService>();
+    this->persistence->start();
+
     this->doc = new Document(this);
 
     // for crashhandling
@@ -261,6 +265,7 @@ Control::~Control() {
 
     deleteLastAutosaveFile();
     this->scheduler->stop();
+    this->persistence->stop();
     this->changedPages.clear();  // can be removed, will be done by implicit destructor
 
     delete this->pluginController;
@@ -2378,6 +2383,7 @@ void Control::quit(bool allowCancel) {
             this->scheduler->removeAllJobs();
             this->scheduler->unlock();
             this->scheduler->stop();  // Finish current task. Must be called to finish pending saves.
+            this->persistence->stop();  // Finish/queue = drop in-flight autosave before closing the doc.
             this->closeDocument();    // Must be done after all jobs has finished (Segfault on save/export)
             settings->save();
             g_application_quit(G_APPLICATION(gtkApp));
@@ -2439,6 +2445,9 @@ void Control::close(std::function<void(bool)> callback, const bool allowDestroy,
 }
 
 void Control::closeDocument() {
+    // A queued autosave would otherwise run against the next document.
+    this->persistence->clearPending();
+
     this->undoRedo->clearContents();
 
     this->doc->lock();
@@ -2840,6 +2849,10 @@ auto Control::getDocument() const -> Document* { return this->doc; }
 auto Control::getToolHandler() const -> ToolHandler* { return this->toolHandler; }
 
 auto Control::getScheduler() const -> XournalScheduler* { return this->scheduler; }
+
+auto Control::getPersistence() const -> PersistenceService* { return this->persistence.get(); }
+
+auto Control::getSaveMutex() -> std::mutex& { return this->saveMutex; }
 
 auto Control::getWindow() const -> MainWindow* { return this->win; }
 

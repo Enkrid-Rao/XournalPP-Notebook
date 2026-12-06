@@ -1,0 +1,24 @@
+xopp-Message: 22:52:04.758: XOPP-AUTOSAVE: schedule mode=on-change poll=5s throttle=300ms
+xopp-Message: 22:52:05.196: XOPP-DIAG: scheduler job type=2 ran 33.1ms
+xopp-Message: 22:52:05.291: XOPP-DIAG: scheduler job type=2 ran 42.4ms
+xopp-Message: 22:52:19.704: XOPP-AUTOSAVE: mode=on-change action=write reason=on-change
+xopp-Message: 22:52:19.709: XOPP-AUTOSAVE: writing in-place "D:\Temp\xopp-persist\doc\note.xopp"
+xopp-Message: 22:52:19.983: XOPP-AUTOSAVE: atomic replace "D:\Temp\xopp-persist\doc\note.xopp" (previous kept as "D:\Temp\xopp-persist\doc\note.xopp.bak")
+xopp-Message: 22:52:19.984: XOPP-AUTOSAVE: in-place success "D:\Temp\xopp-persist\doc\note.xopp" in 277.8ms (modified flag cleared; undo canUndo=1 canRedo=0 isChangedAutosave=0)
+xopp-Message: 22:52:30.690: XOPP-AUTOSAVE: mode=on-change action=write reason=on-change
+xopp-Message: 22:52:30.695: XOPP-AUTOSAVE: writing in-place "D:\Temp\xopp-persist\doc\note.xopp"
+xopp-Message: 22:52:30.969: XOPP-AUTOSAVE: atomic replace "D:\Temp\xopp-persist\doc\note.xopp" (previous kept as "D:\Temp\xopp-persist\doc\note.xopp.bak")
+xopp-Message: 22:52:30.971: XOPP-AUTOSAVE: in-place success "D:\Temp\xopp-persist\doc\note.xopp" in 279.4ms (modified flag cleared; undo canUndo=1 canRedo=0 isChangedAutosave=0)
+xopp-Message: 22:52:33.142: XOPP-AUTOSAVE: mode=on-change action=write reason=on-change
+xopp-Message: 22:52:33.151: XOPP-AUTOSAVE: writing in-place "D:\Temp\xopp-persist\doc\note.xopp"
+xopp-Message: 22:52:33.427: XOPP-AUTOSAVE: atomic replace "D:\Temp\xopp-persist\doc\note.xopp" (previous kept as "D:\Temp\xopp-persist\doc\note.xopp.bak")
+xopp-Message: 22:52:33.428: XOPP-AUTOSAVE: in-place success "D:\Temp\xopp-persist\doc\note.xopp" in 283.6ms (modified flag cleared; undo canUndo=1 canRedo=0 isChangedAutosave=0)
+xopp-Message: 22:52:35.602: XOPP-DIAG: scheduler job type=0 ran 287.7ms
+xopp-Message: 22:53:19.219: XOPP-AUTOSAVE: mode=on-change action=write reason=on-change
+xopp-Message: 22:53:19.224: XOPP-AUTOSAVE: writing in-place "D:\Temp\xopp-persist\doc\note.xopp"
+xopp-Message: 22:53:19.494: XOPP-AUTOSAVE: atomic replace "D:\Temp\xopp-persist\doc\note.xopp" (previous kept as "D:\Temp\xopp-persist\doc\note.xopp.bak")
+xopp-Message: 22:53:19.496: XOPP-AUTOSAVE: in-place success "D:\Temp\xopp-persist\doc\note.xopp" in 275.1ms (modified flag cleared; undo canUndo=1 canRedo=0 isChangedAutosave=0)
+xopp-Message: 22:53:23.068: XOPP-AUTOSAVE: mode=on-change action=write reason=on-change
+xopp-Message: 22:53:23.074: XOPP-AUTOSAVE: writing in-place "D:\Temp\xopp-persist\doc\note.xopp"
+xopp-Message: 22:53:23.344: XOPP-AUTOSAVE: atomic replace "D:\Temp\xopp-persist\doc\note.xopp" (previous kept as "D:\Temp\xopp-persist\doc\note.xopp.bak")
+xopp-Message: 22:53:23.346: XOPP-AUTOSAVE: in-place success "D:\Temp\xopp-persist\doc\note.xopp" in 275.8ms (modified flag cleared; undo canUndo=1 canRedo=0 isChangedAutosave=0)

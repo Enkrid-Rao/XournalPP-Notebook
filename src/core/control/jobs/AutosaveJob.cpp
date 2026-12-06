@@ -101,6 +101,7 @@ void AutosaveJob::run() {
     // Shared writer: prepare/save temp, then replace the target. The document lock is held only
     // for the model snapshot, never while the gzip file is written.
     const auto writeTo = [&](const fs::path& target, bool backupOriginal) -> bool {
+        std::lock_guard saveLock(control->getSaveMutex());
         SaveHandler handler;
         fs::path temp = target;
         temp += u8"~";
@@ -127,19 +128,16 @@ void AutosaveJob::run() {
             if (backupOriginal && fs::exists(target)) {
                 fs::path backup = target;
                 backup += ".bak";
-                std::error_code ec;
-                fs::copy_file(target, backup, fs::copy_options::overwrite_existing, ec);
-                if (ec) {
-                    this->error = FS(_F("Could not back up \"{1}\" to \"{2}\": {3}") % target.u8string() %
-                                     backup.u8string() % ec.message());
+                // Single atomic replace + backup; the old code copied the whole file first.
+                if (!Util::safeReplaceFileWithBackup(temp, target, backup)) {
+                    this->error = FS(_F("Could not replace autosave file \"{1}\"") % target.string());
                     std::error_code ignore;
                     fs::remove(temp, ignore);
                     return false;
                 }
-                g_message("XOPP-AUTOSAVE: backup \"%s\" -> \"%s\"", target.string().c_str(),
+                g_message("XOPP-AUTOSAVE: atomic replace \"%s\" (previous kept as \"%s\")", target.string().c_str(),
                           backup.string().c_str());
-            }
-            if (!Util::safeRenameFile(temp, target)) {
+            } else if (!Util::safeRenameFile(temp, target)) {
                 this->error = FS(_F("Could not replace autosave file \"{1}\"") % target.string());
                 std::error_code ignore;
                 fs::remove(temp, ignore);
@@ -156,16 +154,17 @@ void AutosaveJob::run() {
     };
 
     control->getUndoRedoHandler()->documentAutosaved();
+    const gint64 autosaveStart = g_get_monotonic_time();
 
     std::string inPlaceError;
     if (inPlace) {
         if (writeTo(docPath, true)) {
             auto* undo = control->getUndoRedoHandler();
             undo->documentSaved();
-            g_message("XOPP-AUTOSAVE: in-place success \"%s\" (modified flag cleared; undo canUndo=%d canRedo=%d "
-                      "isChangedAutosave=%d)",
-                      docPath.string().c_str(), undo->canUndo() ? 1 : 0, undo->canRedo() ? 1 : 0,
-                      undo->isChangedAutosave() ? 1 : 0);
+            g_message("XOPP-AUTOSAVE: in-place success \"%s\" in %.1fms (modified flag cleared; undo canUndo=%d "
+                      "canRedo=%d isChangedAutosave=%d)",
+                      docPath.string().c_str(), (g_get_monotonic_time() - autosaveStart) / 1000.0,
+                      undo->canUndo() ? 1 : 0, undo->canRedo() ? 1 : 0, undo->isChangedAutosave() ? 1 : 0);
             callAfterRun();
             return;
         }
@@ -189,6 +188,7 @@ void AutosaveJob::run() {
     if (!inPlaceError.empty()) {
         this->error = inPlaceError;
     }
+    g_message("XOPP-AUTOSAVE: write finished in %.1fms", (g_get_monotonic_time() - autosaveStart) / 1000.0);
     // Always notify Control that the write finished, success included: the ON_CHANGE scheduler
     // uses this to release its in-flight slot and to catch changes made during the write.
     callAfterRun();

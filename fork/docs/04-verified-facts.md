@@ -216,3 +216,14 @@
 | 页末 `emptyLastPageAppend=onDrawOfLastPage` 会在最后页画一笔后追加新页,但 `automatedInsertion=true` → **不滚动**(`shouldScrollToPage=false`) | `PageBackgroundChangeController.cpp:333`;`probe-onDrawAppend.log` |
 | 用户设置 `eagerPageCleanup=true`、`pdfPageCacheSize=10`;页面 buffer 缺失时 UI 显示 `Loading...` 并等 RenderJob | `settings.xml`;`PageView.cpp::drawLoadingPage` |
 | 本机合成输入下 autosave 期间无主线程 stall(全程仅启动 1 次 166 ms);「断笔/污渍」需用户侧诊断日志确认 OS/驱动停顿 | `probe-bigdoc.log` |
+
+## 持久化内核 M0(P20,2026-12-06 实测)
+
+| 事实 | 证据 |
+|---|---|
+| 自动保存已从 `XournalScheduler` 迁到独立 `PersistenceService` 线程;渲染线程不再执行写盘 | `PersistenceService.cpp`;`fork/diagnostics/m0-persistence-thread.log` 中无 autosave 型 scheduler job |
+| `GzOutputStream` 256 KiB 缓冲 + gzip level 1:4.3 MB XML 保存 366–481 ms → **275–284 ms** | `OutputStream.cpp`;`P20-M0-autosave.log` |
+| Windows 用 `ReplaceFileW(temp,target,bak)` 原子替换;旧路径 `copy_file` 整文件拷贝已移除 | `PathUtil.cpp::safeReplaceFileWithBackup`;`.bak` = 上一代,主文件 gzip 有效 |
+| `Control::saveMutex` 串行化自动 autosave 与手动 `SaveJob`,两条线程不会同时写同一文件 | `SaveJob.cpp`、`AutosaveJob.cpp` |
+| 换文档时 `PersistenceService::clearPending()` 丢弃未运行任务;关闭时 stop+join | `Control::closeDocument/destructor` |
+| M0 只是基础设施层:单次仍全量、无崩溃日志;O(变化)+恢复在 M1 | `14-persistence-architecture.md` §0.1 |

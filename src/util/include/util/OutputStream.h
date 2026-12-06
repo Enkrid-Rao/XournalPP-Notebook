@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include <cstddef>  // for size_t
 #include <string>  // for string
 
 #include <zlib.h>  // for gzFile
@@ -32,7 +33,7 @@ public:
 
 class GzOutputStream: public OutputStream {
 public:
-    GzOutputStream(fs::path file);
+    explicit GzOutputStream(fs::path file, int compressionLevel = 1);
     ~GzOutputStream() override;
 
 public:
@@ -43,8 +44,15 @@ public:
     const std::string& getLastError() const;
 
 private:
+    void flushBuffer();
+
+private:
+    static constexpr size_t kFlushThreshold = 256 * 1024;
+
     gzFile fp = nullptr;
 
     std::string error;
     fs::path file;
+    std::string buffer;
+    int compressionLevel = 1;
 };

@@ -14,6 +14,7 @@
 #include <atomic>    // for atomic
 #include <cstddef>   // for size_t
 #include <memory>    // for unique_ptr
+#include <mutex>     // for mutex
 #include <optional>  // for optional
 #include <string>    // for string, allocator
 #include <utility>   // for pair
@@ -67,6 +68,7 @@ class SearchBar;
 class Settings;
 class TextEditor;
 class XournalScheduler;
+class PersistenceService;
 class ZoomControl;
 class ToolMenuHandler;
 class XojFont;
@@ -317,6 +319,14 @@ public:
     void disableSidebarTmp(bool disabled);
 
     XournalScheduler* getScheduler() const;
+
+    /// Dedicated background worker for document writes (autosave/checkpoint). Never used by
+    /// rendering jobs, so a save cannot delay a page render.
+    PersistenceService* getPersistence() const;
+
+    /// Serializes writes to the document file between the dedicated persistence worker and the
+    /// scheduler's manual SaveJob.
+    std::mutex& getSaveMutex();
 
     void block(const std::string& name);
     void unblock();
@@ -592,6 +602,17 @@ private:
     std::atomic<bool> autosaveSelectionActive{false};
 
     XournalScheduler* scheduler;
+
+    /**
+     * Background writer for document persistence (autosave). Runs save jobs only;
+     * rendering stays on `scheduler`.
+     */
+    std::unique_ptr<PersistenceService> persistence;
+
+    /**
+     * Serializes document file writes (persistence worker vs. manual SaveJob).
+     */
+    std::mutex saveMutex;
 
     /**
      * State / Blocking attributes

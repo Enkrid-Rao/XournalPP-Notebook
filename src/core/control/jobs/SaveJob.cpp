@@ -100,6 +100,9 @@ void SaveJob::updatePreview(Control* control) {
 }
 
 auto SaveJob::save() -> bool {
+    // Manual saves and the background autosave share the same target file.
+    std::lock_guard saveLock(control->getSaveMutex());
+
     updatePreview(control);
     Document* doc = this->control->getDocument();
     SaveHandler h;

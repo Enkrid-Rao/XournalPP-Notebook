@@ -480,6 +480,49 @@ bool Util::safeRenameFile(fs::path const& from, fs::path const& to) {
     return true;
 }
 
+bool Util::safeReplaceFileWithBackup(const fs::path& replacement, const fs::path& target, const fs::path& backup) {
+#ifdef _WIN32
+    if (!fs::exists(target)) {
+        std::error_code ec;
+        fs::rename(replacement, target, ec);
+        return !ec;
+    }
+
+    // ReplaceFileW atomically swaps the files and creates the backup without copying
+    // the whole document (the old copy_file() path doubled the I/O of every autosave).
+    if (ReplaceFileW(target.c_str(), replacement.c_str(), backup.c_str(), REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr,
+                     nullptr)) {
+        return true;
+    }
+
+    const DWORD firstError = GetLastError();
+    // A stale backup can make ReplaceFileW fail; retry once after removing it.
+    std::error_code ec;
+    fs::remove(backup, ec);
+    if (ReplaceFileW(target.c_str(), replacement.c_str(), backup.c_str(), REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr,
+                     nullptr)) {
+        return true;
+    }
+
+    g_warning("ReplaceFileW failed for \"%s\" (error %lu, first error %lu)", target.string().c_str(),
+              static_cast<unsigned long>(GetLastError()), static_cast<unsigned long>(firstError));
+    return false;
+#else
+    try {
+        if (fs::exists(target)) {
+            std::error_code ec;
+            fs::remove(backup, ec);
+            fs::rename(target, backup);
+        }
+        fs::rename(replacement, target);
+        return true;
+    } catch (const fs::filesystem_error& e) {
+        g_warning("Atomic replace failed for \"%s\": %s", target.string().c_str(), e.what());
+        return false;
+    }
+#endif
+}
+
 void Util::safeReplaceExtension(fs::path& p, const char* newExtension) {
     try {
         p.replace_extension(newExtension);

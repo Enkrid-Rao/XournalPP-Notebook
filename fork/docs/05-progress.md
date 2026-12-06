@@ -22,6 +22,15 @@
 - 明确不做:每页独立文件/自定义容器(破坏 `.xopp` 单文件可移植性)、SQLite 主存储
   (用户文件不再是 `.xopp`)。`.xopp` 永远是标准文件,journal 只是可安全删除的增量缓存。
 - P19(`13-...diagnosis.md`)的 P0–P3 补丁式计划作废,诊断数据保留。
+- **M0 已实施并验证**(2026-12-06):
+  - 新增 `PersistenceService` 专用写盘线程,autosave 不再进 `XournalScheduler`;
+  - `GzOutputStream` 加 256 KiB 输出缓冲 + gzip level 1;`ReplaceFileW` 原子替换
+    (不再整文件 copy `.bak`);`Control::saveMutex` 串行化自动/手动保存;
+  - 换文档 `clearPending()`、关闭 stop+join;
+  - 实测 4.3 MB XML 文档保存 275–284 ms(此前 366–481 ms),UI stall **0**,
+    `all` selftest **26/26**;文件仍为标准 gzip XML,`.bak` 为上一代;
+  - 证据:`fork/diagnostics/m0-persistence-thread.log`、`build/evidence/P20-M0-*.log`。
+  - **未部署**:M1 Journal 完成前不切默认后端,避免把 M0 当最终形态。
 
 ---
 ## 2026-12-06 — **P19:自动保存性能诊断 + 方案书(待拍板)**

@@ -115,6 +115,13 @@ private:
 [[maybe_unused]] [[nodiscard]] bool isChildOrEquivalent(fs::path const& path, fs::path const& base);
 
 [[maybe_unused]] bool safeRenameFile(fs::path const& from, fs::path const& to);
+
+/**
+ * Atomically replace `target` with `replacement`, keeping the previous target as `backup`.
+ * On Windows this is a single ReplaceFileW() call (no full-file copy).
+ */
+[[maybe_unused]] bool safeReplaceFileWithBackup(const fs::path& replacement, const fs::path& target,
+                                                const fs::path& backup);
 [[maybe_unused]] void safeReplaceExtension(fs::path& p, const char* nexExtension);
 
 [[maybe_unused]] fs::path ensureFolderExists(const fs::path& p);
