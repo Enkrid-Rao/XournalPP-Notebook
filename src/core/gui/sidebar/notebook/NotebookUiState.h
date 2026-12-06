@@ -34,9 +34,9 @@ public:
     auto expandedPaths() const -> const std::set<std::string>&;
     auto configFilePath() const -> const fs::path&;
 
-    static constexpr int kDefaultDockWidth = 300;
-    static constexpr int kMinDockWidth = 200;
-    static constexpr int kMaxDockWidth = 640;
+    static constexpr int kDefaultDockWidth = 340;
+    static constexpr int kMinDockWidth = 260;
+    static constexpr int kMaxDockWidth = 700;
 
     auto isDockVisible() const -> bool;
     void setDockVisible(bool visible);

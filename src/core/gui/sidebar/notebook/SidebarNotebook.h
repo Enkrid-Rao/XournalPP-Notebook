@@ -156,6 +156,9 @@ private:
     void toggleFolderRow(GtkWidget* row);
     void showFolderMenu(GtkWidget* row, GdkEventButton* event);
     void showPageMenu(GtkWidget* row, GdkEventButton* event);
+    void addContextItem(GtkWidget* box, const char* iconName, const std::string& label,
+                        std::function<void()> action, bool sensitive = true);
+    void closeContextPopover();
     void changeColorFor(const fs::path& folder, ColorU8 currentColor);
     void applyManualOverride(const fs::path& folder, ColorU8 color);
     void resetColorFor(const fs::path& folder);
@@ -235,6 +238,7 @@ private:
     bool darkTheme = false;
     bool cssDarkBuilt = false;
 
+    GtkWidget* contextPopover = nullptr;
     int notebookCount = 0;
     int folderCount = 0;
     int pageCount = 0;

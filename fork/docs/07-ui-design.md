@@ -15,8 +15,9 @@
 > - 大纲级别:圆形 1/2/3 badge → **Fluent H1/H2/H3 字形**(20 网格渲染 18);
 > - 其他不变:24 px 图标槽、24 px 缩进、1 px guide rail、无卡片/重阴影/纯色块。
 > 详细 token、图标清单与验收见 `10-notebook-dock-phase0.md`。P8 的其它四个 tab 不受影响。
-> **P11 追加（2026-12-06）**:row 40/44/36、icon slot 28、图标 18、H 字形 20、
-> title 14/600、meta 12、header 15、搜索 14、右键菜单 18 px 图标 + 分组。
+> **P12 追加（2026-12-06）**:row 48/52/40、icon slot 34、图标 22、H 字形 24、
+> title 16/600、meta 13、header 17、搜索 16、dock 340;右键菜单改为 GtkPopover
+> + 真按钮(20 px 图标、15 px 文案、hover/active)。
 > **P10 追加（2026-12-06）**:侧栏改为笔记本库(顶部“笔记本”+ 打开目录,所有已记录笔记本并列),
 > 行高全部 36;选中只留 2 px 色条;新增 Fluent Add 图标;其余 token 不变。
 

@@ -295,3 +295,30 @@ has no `.xopp`. A new Fluent `xopp-nb-color-symbolic` icon is used for colour ac
 - Manual tree test: `NoteA` with on-disk `SecA` and `SecB` shows **only SecA** after recording it;
   SecB is not auto-detected.
 - Real mouse clicks: notebook expand/collapse, section expand, page open, outline.
+
+## 10. P12 (2026-12-06) — larger again, popover menus, no double-click refresh
+
+P11's sizes and GtkMenu were still too small / unclickable in use. P12 supersedes them:
+
+| Element | P11 | P12 |
+|---|---|---|
+| header / title | 44 px / 15 px | 52 px / 17 px |
+| search | 36 px / 14 px | 44 px / 16 px |
+| folder / page / heading | 40 / 44 / 36 | 48 / 52 / 40 |
+| icon slot | 28 px | 34 px |
+| folder/page icon | 18 px | 22 px |
+| H1/H2/H3 glyph | 20 px | 24 px |
+| title / meta | 14 / 12 | 16 / 13 |
+| footer | 40 px | 48 px |
+| selected strip | 2 × 30 | 2 × 36 |
+| dock width | default 300 | default 340, min 260 |
+
+- Context menus are now **GtkPopover + real GtkButton rows**, not GtkMenu. Each row has a 20 px
+  icon, 15 px label, hover/active background, separators, dynamic Expand/Collapse and disabled
+  “Open first page”. The popover opens to the right, is modal, and the right-clicked row keeps a
+  context highlight until it closes. Clicking “New section folder…” was verified to open the
+  “New section” dialog, so menu items are genuinely clickable.
+- The double-click branch that opened the first page is removed. Double-clicking a notebook only
+  produces the normal single-click expand/collapse; it no longer opens a file or rebuilds the tree.
+- Selftests: 26 + 19 + 9 + 5 + 1 = 60, all passing; row pitch 52, folderH 48/pageH 52, icons 22,
+  H glyph 24.

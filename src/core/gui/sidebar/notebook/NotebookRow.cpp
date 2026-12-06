@@ -47,20 +47,20 @@ auto labelClass(Kind kind, int headingLevel) -> const char* {
 auto rowHeight(Kind kind) -> int {
     switch (kind) {
         case Kind::Page:
-            return 44;
+            return 52;
         case Kind::Heading:
-            return 36;
-        default:
             return 40;
+        default:
+            return 48;
     }
 }
 
 auto isFolder(Kind kind) -> bool { return kind == Kind::Notebook || kind == Kind::Section; }
 
-/// 28 px leading column: a colour tile (folders), a page glyph, or an H1/H2/H3 glyph.
+/// 34 px leading column: a colour tile (folders), a page glyph, or an H1/H2/H3 glyph.
 auto createIconSlot(const Spec& spec) -> GtkWidget* {
     GtkWidget* slot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_set_size_request(slot, 28, 28);
+    gtk_widget_set_size_request(slot, 34, 34);
     gtk_widget_set_valign(slot, GTK_ALIGN_CENTER);
     gtk_widget_set_halign(slot, GTK_ALIGN_START);
     gtk_widget_set_hexpand(slot, false);
@@ -76,8 +76,8 @@ auto createIconSlot(const Spec& spec) -> GtkWidget* {
         gtk_image_set_pixel_size(GTK_IMAGE(image), spec.iconSize);
         gtk_widget_set_valign(image, GTK_ALIGN_CENTER);
         gtk_widget_set_halign(image, GTK_ALIGN_CENTER);
-        // Centre the glyph in the 28 px column without relying on GtkBox alignment quirks.
-        const int pad = (28 - spec.iconSize) / 2;
+        // Centre the glyph in the 34 px column without relying on GtkBox alignment quirks.
+        const int pad = (34 - spec.iconSize) / 2;
         gtk_widget_set_margin_start(image, pad);
         gtk_widget_set_margin_end(image, pad);
         addCssClass(image, "lw-row-icon");
@@ -104,7 +104,7 @@ auto createIndent(int depth) -> GtkWidget* {
         gtk_box_append(GTK_BOX(box), line);
 
         GtkWidget* after = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-        gtk_widget_set_size_request(after, 19, -1);
+        gtk_widget_set_size_request(after, 25, -1);
         gtk_box_append(GTK_BOX(box), after);
     }
     return box;
@@ -116,7 +116,7 @@ auto createChevron(bool folderChevron, bool expanded) -> GtkWidget* {
         icon = expanded ? "xopp-nb-chevron-down-symbolic" : "xopp-nb-chevron-right-symbolic";
     }
     GtkWidget* image = gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
-    gtk_image_set_pixel_size(GTK_IMAGE(image), 18);
+    gtk_image_set_pixel_size(GTK_IMAGE(image), 20);
     gtk_widget_set_valign(image, GTK_ALIGN_CENTER);
     gtk_widget_set_halign(image, GTK_ALIGN_CENTER);
     addCssClass(image, "lw-chevron");
@@ -161,7 +161,7 @@ auto create(const Spec& spec) -> Widgets {
 
     if (isFolder(spec.kind)) {
         GtkWidget* chevronSlot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-        gtk_widget_set_size_request(chevronSlot, 18, 18);
+        gtk_widget_set_size_request(chevronSlot, 20, 20);
         gtk_widget_set_valign(chevronSlot, GTK_ALIGN_CENTER);
         widgets.chevron = createChevron(true, spec.expanded);
         gtk_box_append(GTK_BOX(chevronSlot), widgets.chevron);
