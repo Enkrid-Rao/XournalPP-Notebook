@@ -1528,9 +1528,18 @@ void SidebarNotebook::newPageFor(const fs::path& folder) {
     if (!NotebookDialogs::askNewPage(this->control->getGtkWindow(), folder, &request)) {
         return;
     }
-    const NotebookFs::Result result = request.mode == NotebookDialogs::NewPageRequest::Mode::Blank ?
-                                              NotebookFs::createBlankPage(folder, request.name, this->pageTemplate()) :
-                                              NotebookFs::copyExistingPage(request.source, folder);
+    NotebookFs::Result result;
+    switch (request.mode) {
+        case NotebookDialogs::NewPageRequest::Mode::Blank:
+            result = NotebookFs::createBlankPage(folder, request.name, this->pageTemplate());
+            break;
+        case NotebookDialogs::NewPageRequest::Mode::Copy:
+            result = NotebookFs::copyExistingPage(request.source, folder);
+            break;
+        case NotebookDialogs::NewPageRequest::Mode::Pdf:
+            result = NotebookFs::createPageFromPdf(request.pdf, folder, request.name);
+            break;
+    }
     if (!result) {
         NotebookDialogs::showError(this->control->getGtkWindow(), _("New page"), result.message);
         return;
@@ -1553,8 +1562,10 @@ void SidebarNotebook::newPageFor(const fs::path& folder) {
     if (it != this->pageRows.end()) {
         this->scrollToRow(it->second);
     }
-    g_message("XOPP-CREATE: page \"%s\" mode=%s", absoluteUtf8(result.path).c_str(),
-              request.mode == NotebookDialogs::NewPageRequest::Mode::Blank ? "blank" : "copy");
+    const char* modeName = request.mode == NotebookDialogs::NewPageRequest::Mode::Blank ? "blank" :
+                           request.mode == NotebookDialogs::NewPageRequest::Mode::Copy  ? "copy"  :
+                                                                                        "pdf";
+    g_message("XOPP-CREATE: page \"%s\" mode=%s", absoluteUtf8(result.path).c_str(), modeName);
     this->openPage(result.path);
 }
 

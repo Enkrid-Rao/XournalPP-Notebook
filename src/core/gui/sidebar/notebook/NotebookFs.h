@@ -64,6 +64,12 @@ auto createBlankPage(const fs::path& folder, const std::string& name, const Page
  */
 auto copyExistingPage(const fs::path& source, const fs::path& folder) -> Result;
 
+/**
+ * Creates a .xopp using every page of a PDF as its background page. The PDF is referenced by
+ * the new document (relative path), not copied. Never overwrites: name collisions get " (2)", ...
+ */
+auto createPageFromPdf(const fs::path& pdf, const fs::path& folder, const std::string& name) -> Result;
+
 /// First .xopp below folder (sorted); recurses into sections. Empty when none is found.
 auto findFirstPage(const fs::path& folder) -> fs::path;
 

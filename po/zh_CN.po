@@ -5034,3 +5034,39 @@ msgstr "此页面正在打开，请先打开其他页面再删除。"
 #: P14 page delete
 msgid "The file could not be moved to the recycle bin."
 msgstr "无法把文件移到回收站。"
+
+#: P15 new page from PDF
+msgid "From a PDF"
+msgstr "从 PDF 新建"
+
+#: P15 new page from PDF
+msgid "Choose PDF…"
+msgstr "选择 PDF…"
+
+#: P15 new page from PDF
+msgid "Choose a PDF"
+msgstr "选择 PDF"
+
+#: P15 new page from PDF
+msgid "Choose a PDF file"
+msgstr "请选择 PDF 文件"
+
+#: P15 new page from PDF
+msgid "The new .xopp references the selected PDF as its background."
+msgstr "新 .xopp 会引用所选 PDF 作为背景。"
+
+#: P15 new page from PDF
+msgid "The PDF could not be read."
+msgstr "无法读取 PDF。"
+
+#: P15 new page from PDF
+msgid "The selected PDF does not exist."
+msgstr "所选 PDF 不存在。"
+
+#: P15 new page from PDF
+msgid "The selected file is not a PDF."
+msgstr "所选文件不是 PDF。"
+
+#: P15 new page from PDF
+msgid "The page could not be created from the PDF."
+msgstr "无法从 PDF 创建页面。"

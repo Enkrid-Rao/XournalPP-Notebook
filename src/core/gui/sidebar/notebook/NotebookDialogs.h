@@ -16,11 +16,12 @@
 namespace NotebookDialogs {
 
 struct NewPageRequest {
-    enum class Mode { Blank, Copy };
+    enum class Mode { Blank, Copy, Pdf };
 
     Mode mode = Mode::Blank;
     std::string name;  ///< blank mode: base name (without .xopp)
     fs::path source;   ///< copy mode: existing .xopp
+    fs::path pdf;      ///< pdf mode: source PDF
 };
 
 /// Folder chooser (SELECT_FOLDER). Returns true and an absolute path when accepted.

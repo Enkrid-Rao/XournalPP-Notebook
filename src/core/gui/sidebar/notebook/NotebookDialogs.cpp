@@ -33,7 +33,7 @@ constexpr int kEntryWidthChars = 32;
 
 /// Initial widths; the window manager may still resize the dialogs.
 constexpr int kSectionDialogWidth = 400;
-constexpr int kPageDialogWidth = 440;
+constexpr int kPageDialogWidth = 480;
 
 auto pathToUtf8(const fs::path& path) -> std::string {
     return std::string(char_cast(path.u8string()));
@@ -59,6 +59,18 @@ auto isExistingXopp(const fs::path& path) -> bool {
     }
     const std::string extension = path.extension().string();
     return g_ascii_strcasecmp(extension.c_str(), ".xopp") == 0;
+}
+
+/// True for an existing regular file whose extension is ".pdf" (case-insensitive).
+auto isExistingPdf(const fs::path& path) -> bool {
+    if (path.empty()) {
+        return false;
+    }
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec)) {
+        return false;
+    }
+    return g_ascii_strcasecmp(path.extension().string().c_str(), ".pdf") == 0;
 }
 
 /// Result of checking a user-entered section/page base name.
@@ -172,37 +184,51 @@ void onSectionEntryChanged(GtkEditable*, gpointer data) {
 struct NewPageDialogState {
     GtkWidget* dialog = nullptr;
     GtkWidget* blankRadio = nullptr;
+    GtkWidget* copyRadio = nullptr;
+    GtkWidget* pdfRadio = nullptr;
     GtkWidget* nameBox = nullptr;
     GtkWidget* nameEntry = nullptr;
     GtkWidget* nameHint = nullptr;
     GtkWidget* copyBox = nullptr;
     GtkWidget* chooseButton = nullptr;
     GtkWidget* sourceLabel = nullptr;
+    GtkWidget* pdfBox = nullptr;
+    GtkWidget* choosePdfButton = nullptr;
+    GtkWidget* pdfLabel = nullptr;
     GtkWidget* error = nullptr;
     fs::path folder;
     fs::path source;
+    fs::path pdf;
     NameCheck name;
     bool copyValid = false;
+    bool pdfValid = false;
 };
 
-auto isBlankMode(const NewPageDialogState* state) -> bool {
-    return gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(state->blankRadio)) != FALSE;
+auto isCopyMode(const NewPageDialogState* state) -> bool {
+    return gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(state->copyRadio)) != FALSE;
+}
+
+auto isPdfMode(const NewPageDialogState* state) -> bool {
+    return gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(state->pdfRadio)) != FALSE;
 }
 
 void updateNewPageDialog(NewPageDialogState* state) {
     state->name = checkName(gtk_entry_get_text(GTK_ENTRY(state->nameEntry)));
     state->copyValid = isExistingXopp(state->source);
+    state->pdfValid = isExistingPdf(state->pdf);
 
-    const bool blank = isBlankMode(state);
+    const bool copy = isCopyMode(state);
+    const bool pdf = isPdfMode(state);
 
-    gtk_widget_set_visible(state->nameBox, blank);
-    gtk_widget_set_sensitive(state->nameEntry, blank);
-    gtk_widget_set_visible(state->copyBox, !blank);
-    gtk_widget_set_sensitive(state->chooseButton, !blank);
+    // Blank and PDF modes both need a destination page name; copy mode derives it from the source.
+    gtk_widget_set_visible(state->nameBox, !copy);
+    gtk_widget_set_sensitive(state->nameEntry, !copy);
+    gtk_widget_set_visible(state->copyBox, copy);
+    gtk_widget_set_sensitive(state->chooseButton, copy);
+    gtk_widget_set_visible(state->pdfBox, pdf);
+    gtk_widget_set_sensitive(state->choosePdfButton, pdf);
 
-    // Preview of the resulting "<name>.xopp". This is file name data derived from the user's input,
-    // not a translatable sentence.
-    if (blank && state->name.isValid()) {
+    if (!copy && state->name.isValid()) {
         const std::string preview = NotebookFs::pageFileName(state->name.trimmed);
         gtk_label_set_text(GTK_LABEL(state->nameHint), preview.c_str());
         gtk_widget_set_visible(state->nameHint, true);
@@ -219,16 +245,35 @@ void updateNewPageDialog(NewPageDialogState* state) {
         gtk_widget_set_visible(state->sourceLabel, false);
     }
 
+    if (!state->pdf.empty()) {
+        gtk_label_set_text(GTK_LABEL(state->pdfLabel), fileNameUtf8(state->pdf).c_str());
+        gtk_widget_set_visible(state->pdfLabel, true);
+    } else {
+        gtk_label_set_text(GTK_LABEL(state->pdfLabel), "");
+        gtk_widget_set_visible(state->pdfLabel, false);
+    }
+
     std::string errorText;
-    if (blank) {
+    if (copy) {
+        if (!state->copyValid) {
+            errorText = _("Choose an existing .xopp file");
+        }
+    } else if (pdf && !state->pdfValid) {
+        errorText = _("Choose a PDF file");
+    } else {
         errorText = state->name.error.value_or(std::string());
-    } else if (!state->copyValid) {
-        errorText = _("Choose an existing .xopp file");
     }
     setErrorText(state->error, errorText);
 
-    gtk_dialog_set_response_sensitive(GTK_DIALOG(state->dialog), GTK_RESPONSE_OK,
-                                      blank ? state->name.isValid() : state->copyValid);
+    bool ok = false;
+    if (copy) {
+        ok = state->copyValid;
+    } else if (pdf) {
+        ok = state->name.isValid() && state->pdfValid;
+    } else {
+        ok = state->name.isValid();
+    }
+    gtk_dialog_set_response_sensitive(GTK_DIALOG(state->dialog), GTK_RESPONSE_OK, ok);
 }
 
 void onNewPageNameChanged(GtkEditable*, gpointer data) {
@@ -266,6 +311,47 @@ void onChooseSourceClicked(GtkButton*, gpointer data) {
         if (filename) {
             state->source = pathFromUtf8(filename);
             g_free(filename);
+        }
+    }
+    g_object_unref(native);
+
+    updateNewPageDialog(state);
+}
+
+void onChoosePdfClicked(GtkButton*, gpointer data) {
+    auto* state = static_cast<NewPageDialogState*>(data);
+
+    GtkFileChooserNative* native =
+            gtk_file_chooser_native_new(_("Choose a PDF"), GTK_WINDOW(state->dialog), GTK_FILE_CHOOSER_ACTION_OPEN,
+                                        _("Choose"), _("Cancel"));
+    gtk_native_dialog_set_modal(GTK_NATIVE_DIALOG(native), true);
+
+    GtkFileFilter* filter = gtk_file_filter_new();
+    gtk_file_filter_set_name(filter, _("PDF files"));
+    gtk_file_filter_add_pattern(filter, "*.pdf");
+    gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(native), filter);
+    gtk_file_chooser_set_filter(GTK_FILE_CHOOSER(native), filter);
+    g_object_unref(filter);
+
+    const fs::path start = !state->pdf.empty() ? state->pdf.parent_path() : state->folder;
+    if (!start.empty()) {
+        const std::string folderUtf8 = pathToUtf8(start);
+        GFile* currentFolder = g_file_new_for_path(folderUtf8.c_str());
+        gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(native), currentFolder, nullptr);
+        g_object_unref(currentFolder);
+    }
+
+    if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(native)) == GTK_RESPONSE_ACCEPT) {
+        gchar* filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(native));
+        if (filename) {
+            state->pdf = pathFromUtf8(filename);
+            g_free(filename);
+
+            // Prefill the destination name from the PDF stem; the user can still edit it.
+            if (gtk_entry_get_text(GTK_ENTRY(state->nameEntry))[0] == '\0') {
+                const std::string stem = pathToUtf8(state->pdf.stem());
+                gtk_entry_set_text(GTK_ENTRY(state->nameEntry), stem.c_str());
+            }
         }
     }
     g_object_unref(native);
@@ -403,8 +489,11 @@ auto askNewPage(GtkWindow* parent, const fs::path& folder, NewPageRequest* out) 
     GtkWidget* copyRadio = gtk_radio_button_new_with_label_from_widget(GTK_RADIO_BUTTON(blankRadio),
                                                                         _("Copy an existing .xopp"));
     gtk_widget_set_halign(copyRadio, GTK_ALIGN_START);
+    GtkWidget* pdfRadio = gtk_radio_button_new_with_label_from_widget(GTK_RADIO_BUTTON(copyRadio),
+                                                                       _("From a PDF"));
+    gtk_widget_set_halign(pdfRadio, GTK_ALIGN_START);
 
-    // Blank mode: page name and the resulting file name.
+    // Shared name field for blank and PDF modes.
     GtkWidget* nameBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, kFieldSpacing);
     gtk_widget_set_margin_start(nameBox, kFieldIndent);
     GtkWidget* nameLabel = gtk_label_new(_("Name"));
@@ -421,7 +510,7 @@ auto askNewPage(GtkWindow* parent, const fs::path& folder, NewPageRequest* out) 
     gtk_box_append(GTK_BOX(nameBox), nameEntry);
     gtk_box_append(GTK_BOX(nameBox), nameHint);
 
-    // Copy mode: source picker and the chosen file name.
+    // Copy mode: source picker.
     GtkWidget* copyBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, kFieldSpacing);
     gtk_widget_set_margin_start(copyBox, kFieldIndent);
     GtkWidget* chooseButton = gtk_button_new_with_label(_("Choose file…"));
@@ -434,49 +523,80 @@ auto askNewPage(GtkWindow* parent, const fs::path& folder, NewPageRequest* out) 
     gtk_box_append(GTK_BOX(copyBox), chooseButton);
     gtk_box_append(GTK_BOX(copyBox), sourceLabel);
 
+    // PDF mode: PDF picker and a note that the PDF is referenced, not copied.
+    GtkWidget* pdfBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, kFieldSpacing);
+    gtk_widget_set_margin_start(pdfBox, kFieldIndent);
+    GtkWidget* choosePdfButton = gtk_button_new_with_label(_("Choose PDF…"));
+    gtk_widget_set_halign(choosePdfButton, GTK_ALIGN_START);
+    GtkWidget* pdfLabel = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(pdfLabel), 0.0F);
+    gtk_label_set_ellipsize(GTK_LABEL(pdfLabel), PANGO_ELLIPSIZE_MIDDLE);
+    gtk_widget_set_hexpand(pdfLabel, true);
+    gtk_widget_set_visible(pdfLabel, false);
+    GtkWidget* pdfHint = newDescriptionLabel(_("The new .xopp references the selected PDF as its background."));
+    gtk_box_append(GTK_BOX(pdfBox), choosePdfButton);
+    gtk_box_append(GTK_BOX(pdfBox), pdfLabel);
+    gtk_box_append(GTK_BOX(pdfBox), pdfHint);
+
     GtkWidget* error = newErrorLabel();
 
     gtk_box_append(GTK_BOX(content), blankRadio);
-    gtk_box_append(GTK_BOX(content), nameBox);
     gtk_box_append(GTK_BOX(content), copyRadio);
+    gtk_box_append(GTK_BOX(content), pdfRadio);
+    gtk_box_append(GTK_BOX(content), nameBox);
     gtk_box_append(GTK_BOX(content), copyBox);
+    gtk_box_append(GTK_BOX(content), pdfBox);
     gtk_box_append(GTK_BOX(content), error);
 
     NewPageDialogState state;
     state.dialog = dialog;
     state.blankRadio = blankRadio;
+    state.copyRadio = copyRadio;
+    state.pdfRadio = pdfRadio;
     state.nameBox = nameBox;
     state.nameEntry = nameEntry;
     state.nameHint = nameHint;
     state.copyBox = copyBox;
     state.chooseButton = chooseButton;
     state.sourceLabel = sourceLabel;
+    state.pdfBox = pdfBox;
+    state.choosePdfButton = choosePdfButton;
+    state.pdfLabel = pdfLabel;
     state.error = error;
     state.folder = folder;
 
     g_signal_connect(nameEntry, "changed", G_CALLBACK(onNewPageNameChanged), &state);
     g_signal_connect(blankRadio, "toggled", G_CALLBACK(onNewPageModeToggled), &state);
     g_signal_connect(copyRadio, "toggled", G_CALLBACK(onNewPageModeToggled), &state);
+    g_signal_connect(pdfRadio, "toggled", G_CALLBACK(onNewPageModeToggled), &state);
     g_signal_connect(chooseButton, "clicked", G_CALLBACK(onChooseSourceClicked), &state);
+    g_signal_connect(choosePdfButton, "clicked", G_CALLBACK(onChoosePdfClicked), &state);
     gtk_entry_set_activates_default(GTK_ENTRY(nameEntry), true);
 
     gtk_widget_show_all(dialog);
-    updateNewPageDialog(&state);  // gtk_widget_show_all() also shows the widgets hidden in the other mode
+    updateNewPageDialog(&state);
     gtk_widget_grab_focus(nameEntry);
 
     const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
-    const bool blankMode = isBlankMode(&state);
     bool accepted = false;
     if (response == GTK_RESPONSE_OK) {
-        if (blankMode && state.name.isValid()) {
-            out->mode = NewPageRequest::Mode::Blank;
-            out->name = state.name.trimmed;
-            out->source.clear();
-            accepted = true;
-        } else if (!blankMode && isExistingXopp(state.source)) {
+        if (isCopyMode(&state) && state.copyValid) {
             out->mode = NewPageRequest::Mode::Copy;
             out->source = state.source;
             out->name.clear();
+            out->pdf.clear();
+            accepted = true;
+        } else if (isPdfMode(&state) && state.pdfValid && state.name.isValid()) {
+            out->mode = NewPageRequest::Mode::Pdf;
+            out->pdf = state.pdf;
+            out->name = state.name.trimmed;
+            out->source.clear();
+            accepted = true;
+        } else if (!isCopyMode(&state) && !isPdfMode(&state) && state.name.isValid()) {
+            out->mode = NewPageRequest::Mode::Blank;
+            out->name = state.name.trimmed;
+            out->source.clear();
+            out->pdf.clear();
             accepted = true;
         }
     }

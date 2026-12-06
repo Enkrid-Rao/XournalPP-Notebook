@@ -348,3 +348,19 @@ by the full 60-check selftest suite.
   another page first, so autosave cannot recreate/overwrite a file that was moved away.
 - New Fluent trash icon; icon count is now 16/16. Verified end-to-end on a temp delete-me.xopp
   (row disappeared, log: moved page to recycle bin) and all 60 selftests pass.
+
+## 13. P15 (2026-12-06) — new page from a PDF
+
+- The New page dialog has a third mode, **From a PDF**: choose the PDF, the destination name is
+  prefilled from the PDF stem and remains editable, then a .xopp is created and opened.
+- NotebookFs::createPageFromPdf(pdf, folder, name) uses Xournal++'s own PDF loader
+  (Document::readPdf(..., initPages=true, attach=false)) and SaveHandler, i.e. the same
+  serialization path as the CLI saveDoc():
+  - one page per PDF page, with the PDF page size;
+  - <background type="pdf" domain="absolute" filename="..." pageno="N"/> (filename is normalized
+    relative to the new .xopp by SaveHandler); only the first page repeats the filename;
+  - the PDF is **referenced**, not copied. The dialog says this explicitly; moving/deleting the PDF
+    later breaks the background, just like a PDF opened in Xournal++ and saved as .xopp;
+  - collisions get  (2),  (3), …; a failed save removes the partial output.
+- Verified: a 1-page 508×725 PDF → 1 page; a 13-page 960×540 PDF → 13 pages, file opened by the
+  app, tree row shows "13 页"; zh_CN strings installed; 60 selftests still pass.

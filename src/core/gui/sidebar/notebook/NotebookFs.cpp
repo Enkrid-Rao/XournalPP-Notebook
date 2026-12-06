@@ -22,6 +22,10 @@
 
 #include <glib.h>  // for g_ascii_formatd, g_ascii_strcasecmp, g_message, g_utf8_collate, g_unichar_isspace
 
+#include "control/xojfile/SaveHandler.h"  // for SaveHandler
+#include "model/Document.h"                  // for Document
+#include "model/DocumentHandler.h"           // for DocumentHandler
+
 #include "util/StringUtils.h"  // for char_cast
 #include "util/i18n.h"         // for _
 #include "util/utf8_view.h"    // for xoj::util::utf8
@@ -32,6 +36,7 @@ namespace {
 
 constexpr size_t kMaxNameBytes = 120;
 constexpr size_t kXoppExtensionLength = 5;
+constexpr const char* kPdfExtension = ".pdf";
 constexpr const char* kXoppExtension = ".xopp";
 constexpr const char* kCreatorString = "xournalpp 1.3.8";
 constexpr const char* kDefaultBackground = "#ffffffff";
@@ -48,6 +53,14 @@ auto toPath(const std::string& text) -> fs::path { return fs::path(xoj::util::ut
 auto toUtf8(const fs::path& path) -> std::string { return std::string(char_cast(path.u8string())); }
 
 auto fileNameUtf8(const fs::path& path) -> std::string { return toUtf8(path.filename()); }
+
+auto hasPdfExtension(const std::string& fileName) -> bool {
+    constexpr size_t length = 4;
+    if (fileName.size() < length) {
+        return false;
+    }
+    return g_ascii_strcasecmp(fileName.c_str() + (fileName.size() - length), kPdfExtension) == 0;
+}
 
 auto hasXoppExtension(const std::string& fileName) -> bool {
     if (fileName.size() < kXoppExtensionLength) {
@@ -495,6 +508,68 @@ auto copyExistingPage(const fs::path& source, const fs::path& folder) -> Result 
     }
 
     g_message("XOPP-NOTEBOOK-FS: copied \"%s\" to \"%s\"", toUtf8(source).c_str(), toUtf8(target).c_str());
+    return makeResult(Error::None, target, std::string());
+}
+
+auto createPageFromPdf(const fs::path& pdf, const fs::path& folder, const std::string& name) -> Result {
+    std::string baseName = trimmed(name);
+    if (pdf.empty()) {
+        return makeResult(Error::IoError, pdf, _("The selected PDF does not exist."));
+    }
+
+    std::error_code ec;
+    fs::path pdfPath = fs::absolute(pdf, ec);
+    if (ec || pdfPath.empty()) {
+        pdfPath = pdf;
+    }
+    pdfPath = pdfPath.lexically_normal();
+
+    if (!fs::is_regular_file(pdfPath, ec)) {
+        return makeResult(Error::IoError, pdfPath, _("The selected PDF does not exist."));
+    }
+    if (!hasPdfExtension(fileNameUtf8(pdfPath))) {
+        return makeResult(Error::InvalidName, pdfPath, _("The selected file is not a PDF."));
+    }
+
+    if (baseName.empty()) {
+        baseName = toUtf8(pdfPath.stem());
+    }
+    if (const std::optional<std::string> reason = validateName(baseName); reason.has_value()) {
+        return makeResult(Error::InvalidName, fs::path(), *reason);
+    }
+
+    const std::string ioMessage = _("The page could not be created from the PDF.");
+    if (const std::optional<Result> problem = checkFolder(folder, ioMessage); problem.has_value()) {
+        return *problem;
+    }
+
+    const std::string fileName = pageFileName(baseName);
+    const std::string stem = baseNameOf(fileName);
+    fs::path target = folder / toPath(fileName);
+    for (size_t counter = 2; pathExists(target); ++counter) {
+        target = folder / toPath(stem + " (" + std::to_string(counter) + ").xopp");
+    }
+
+    DocumentHandler handler;
+    Document document(&handler);
+    if (!document.readPdf(pdfPath, /*initPages=*/true, /*attachToDocument=*/false)) {
+        return makeResult(Error::IoError, pdfPath,
+                          std::string(_("The PDF could not be read.")) + "\n" + document.getLastErrorMsg());
+    }
+
+    SaveHandler saver;
+    saver.prepareSave(&document, target);
+    saver.saveTo(target);
+    if (!saver.getErrorMessage().empty() || !fs::is_regular_file(target, ec)) {
+        std::error_code removeEc;
+        fs::remove(target, removeEc);
+        return makeResult(Error::IoError, target, saver.getErrorMessage().empty() ?
+                                                        std::string(ioMessage) :
+                                                        saver.getErrorMessage());
+    }
+
+    g_message("XOPP-NOTEBOOK-FS: created page \"%s\" from PDF \"%s\"", toUtf8(target).c_str(),
+              toUtf8(pdfPath).c_str());
     return makeResult(Error::None, target, std::string());
 }
 
