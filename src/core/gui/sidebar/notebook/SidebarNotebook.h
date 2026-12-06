@@ -174,6 +174,8 @@ private:
 
     static void onRowActivated(GtkListBox* box, GtkListBoxRow* row, SidebarNotebook* self);
     static gboolean onRowButtonPress(GtkWidget* header, GdkEventButton* event, SidebarNotebook* self);
+    static gboolean onRowButtonRelease(GtkWidget* header, GdkEventButton* event, SidebarNotebook* self);
+    static gboolean clearPressedTick(gpointer data);
     bool handleRowPress(GtkWidget* row, GdkEventButton* event);
     static void onRefreshClicked(GtkButton* button, SidebarNotebook* self);
     static void onHeaderCollapseClicked(GtkButton* button, SidebarNotebook* self);

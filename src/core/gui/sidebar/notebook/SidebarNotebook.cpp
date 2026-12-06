@@ -188,6 +188,7 @@ auto buildThemeCss(bool dark) -> std::string {
     const char* faint = dark ? "#A2AAB4" : "#8792A2";
     const char* accent = dark ? "#58A6FF" : "#1F6FEB";
     const char* hover = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)";
+    const char* pressed = dark ? "rgba(255,255,255,0.13)" : "rgba(0,0,0,0.09)";
     const char* line = dark ? "rgba(255,255,255,0.10)" : "#E6E9EE";
     const char* guide = dark ? "rgba(255,255,255,0.09)" : "#E1E4E9";
     const char* icon = dark ? "#A9B2BD" : "#5C6470";
@@ -220,17 +221,20 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook list > row { margin: 0; padding: 0; border-width: 0; }\n";
     css += ".lw-notebook .lw-child-list { margin: 0; padding: 0; }\n";
     css += ".lw-notebook .lw-row-children { margin: 0; padding: 0; }\n";
-    css += ".lw-notebook .lw-row-header { min-height: 48px; padding: 0 8px 0 0; border-radius: 8px; "
+    css += ".lw-notebook .lw-row-header { min-height: 48px; padding: 0 8px; border-radius: 8px; "
            "background-color: transparent; transition: background-color 120ms ease-out; }\n";
     css += ".lw-notebook .lw-kind-page .lw-row-header { min-height: 52px; }\n";
     css += ".lw-notebook .lw-kind-heading .lw-row-header { min-height: 40px; }\n";
     css += ".lw-notebook .lw-row-header:hover { background-color: " + std::string(hover) + "; }\n";
+    css += ".lw-notebook .lw-row-header.lw-pressed { background-color: " + std::string(pressed) + "; }\n";
     css += ".lw-notebook row:selected { background-color: transparent; }\n";
     css += ".lw-notebook .lw-guide { min-width: 1px; background-color: " + std::string(guide) + "; }\n";
     css += ".lw-notebook .lw-tile { border-radius: 10px; }\n";
     css += ".lw-notebook .lw-page-glyph { color: " + std::string(icon) + "; opacity: 1.0; }\n";
     css += ".lw-notebook .lw-kind-heading .lw-row-icon { color: " + std::string(icon) + "; }\n";
     css += ".lw-notebook .lw-chevron { color: " + std::string(faint) + "; }\n";
+    css += ".lw-notebook .lw-row-header:hover .lw-chevron { color: " + std::string(muted) + "; }\n";
+    css += ".lw-notebook .lw-row-header.lw-pressed .lw-chevron { color: " + std::string(accent) + "; }\n";
     css += ".lw-notebook .lw-heading-chevron { min-width: 16px; min-height: 16px; padding: 0; margin: 0; "
            "border-width: 0; background-color: transparent; }\n";
     css += ".lw-notebook .lw-label { font-size: 16px; color: " + std::string(fg) + "; }\n";
@@ -1236,7 +1240,6 @@ auto SidebarNotebook::createFolderRow(const fs::path& dir, const fs::path& noteb
     spec.iconName = isNotebook ? "xopp-nb-notebook-symbolic" : "xopp-nb-section-symbolic";
     spec.iconSize = 22;
     spec.tileClass = "lw-tile-" + renderedKey;
-    spec.trailingText = std::to_string(listXoppFiles(dir).size());
 
     NotebookRow::Widgets widgets = NotebookRow::create(spec);
     this->attachProviders(widgets.row);
@@ -1262,6 +1265,8 @@ auto SidebarNotebook::createFolderRow(const fs::path& dir, const fs::path& noteb
     g_object_set_data(G_OBJECT(out.row), "lw-is-notebook", isNotebook ? GINT_TO_POINTER(1) : nullptr);
     g_object_set_data(G_OBJECT(out.row), kLwRevealer, out.revealer);
     g_signal_connect(widgets.header, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
+        g_signal_connect(widgets.header, "button-release-event",
+                         G_CALLBACK(&SidebarNotebook::onRowButtonRelease), this);
 
     if (widgets.trailing) {
         this->metaLabels.push_back(widgets.trailing);
@@ -1306,6 +1311,8 @@ auto SidebarNotebook::createPageRow(const fs::path& file, int depth, ColorU8 col
     g_object_set_data_full(G_OBJECT(widgets.row), kLwPath, g_strdup(absoluteUtf8(file).c_str()), g_free);
     g_object_set_data(G_OBJECT(widgets.row), kLwKind, GINT_TO_POINTER(kRowKindPage));
     g_signal_connect(widgets.header, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
+        g_signal_connect(widgets.header, "button-release-event",
+                         G_CALLBACK(&SidebarNotebook::onRowButtonRelease), this);
     g_object_set_data_full(G_OBJECT(widgets.row), "lw-page-color", g_strdup(colorKey.c_str()), g_free);
     if (widgets.meta) {
         g_object_set_data_full(G_OBJECT(widgets.meta), "lw-meta-full", g_strdup(fullMeta.c_str()), g_free);
@@ -2212,6 +2219,8 @@ void SidebarNotebook::refreshHeadings() {
 
         NotebookRow::Widgets widgets = NotebookRow::create(spec);
         g_signal_connect(widgets.header, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
+        g_signal_connect(widgets.header, "button-release-event",
+                         G_CALLBACK(&SidebarNotebook::onRowButtonRelease), this);
         g_object_set_data(G_OBJECT(widgets.row), kLwKind, GINT_TO_POINTER(kRowKindHeading));
         g_object_set_data_full(G_OBJECT(widgets.row), kLwHeading,
                                new HeadingJump{node.y, pageNo, node.level, node.depth, node.parentY},
@@ -2624,6 +2633,10 @@ gboolean SidebarNotebook::onRowButtonPress(GtkWidget* header, GdkEventButton* ev
     if (!row) {
         return FALSE;
     }
+    if (event->button == 1) {
+        gtk_widget_add_css_class(header, "lw-pressed");
+        g_timeout_add(180, &SidebarNotebook::clearPressedTick, g_object_ref(header));
+    }
     return self->handleRowPress(row, event) ? TRUE : FALSE;
 }
 
@@ -2653,6 +2666,20 @@ bool SidebarNotebook::handleRowPress(GtkWidget* row, GdkEventButton* event) {
         return true;
     }
     return false;
+}
+
+gboolean SidebarNotebook::clearPressedTick(gpointer data) {
+    auto* header = GTK_WIDGET(data);
+    gtk_widget_remove_css_class(header, "lw-pressed");
+    g_object_unref(header);
+    return G_SOURCE_REMOVE;
+}
+
+gboolean SidebarNotebook::onRowButtonRelease(GtkWidget* header, GdkEventButton*, SidebarNotebook*) {
+    if (header) {
+        gtk_widget_remove_css_class(header, "lw-pressed");
+    }
+    return FALSE;
 }
 
 void SidebarNotebook::onRowActivated(GtkListBox*, GtkListBoxRow* row, SidebarNotebook* self) {

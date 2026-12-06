@@ -159,20 +159,6 @@ auto create(const Spec& spec) -> Widgets {
         gtk_box_append(GTK_BOX(headerBox), createIndent(spec.depth));
     }
 
-    if (isFolder(spec.kind)) {
-        GtkWidget* chevronSlot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-        gtk_widget_set_size_request(chevronSlot, 20, 20);
-        gtk_widget_set_valign(chevronSlot, GTK_ALIGN_CENTER);
-        widgets.chevron = createChevron(true, spec.expanded);
-        gtk_box_append(GTK_BOX(chevronSlot), widgets.chevron);
-        g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
-        gtk_box_append(GTK_BOX(headerBox), chevronSlot);
-
-        GtkWidget* gap = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-        gtk_widget_set_size_request(gap, 8, -1);
-        gtk_box_append(GTK_BOX(headerBox), gap);
-    }
-
     widgets.tile = createIconSlot(spec);
     g_object_set_data(G_OBJECT(widgets.row), "lw-tile", widgets.tile);
     gtk_box_append(GTK_BOX(headerBox), widgets.tile);
@@ -214,6 +200,22 @@ auto create(const Spec& spec) -> Widgets {
         gtk_widget_set_margin_start(widgets.trailing, 8);
         addCssClass(widgets.trailing, "lw-count");
         gtk_box_append(GTK_BOX(headerBox), widgets.trailing);
+    }
+
+    if (isFolder(spec.kind)) {
+        // Disclosure arrow lives at the trailing edge; the whole row remains the click target.
+        GtkWidget* gap = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_size_request(gap, 8, -1);
+        gtk_box_append(GTK_BOX(headerBox), gap);
+
+        GtkWidget* chevronSlot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_size_request(chevronSlot, 20, 20);
+        gtk_widget_set_valign(chevronSlot, GTK_ALIGN_CENTER);
+        gtk_widget_set_margin_end(chevronSlot, 2);
+        widgets.chevron = createChevron(true, spec.expanded);
+        gtk_box_append(GTK_BOX(chevronSlot), widgets.chevron);
+        g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
+        gtk_box_append(GTK_BOX(headerBox), chevronSlot);
     }
 
     if (spec.kind == Kind::Heading && spec.hasChevron) {

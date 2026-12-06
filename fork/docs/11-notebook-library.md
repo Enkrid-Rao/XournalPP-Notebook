@@ -392,3 +392,17 @@ otebooks.ini ended with
 - Caveat: renaming a section/notebook moves directories. PDF-background .xopp files whose PDF is
   referenced via a relative path outside the moved tree may need the PDF re-linked; renaming a page
   inside the same directory does not affect relative PDF paths.
+
+## 15. P17 (2026-12-06) — trailing count removed, right-side chevron, press feedback
+
+- The trailing number on notebook/section rows was removed. It only counted .xopp files directly
+  at the folder root and read as a total, so it was misleading. Page rows keep their
+  “section · N pages” meta line.
+- Folder disclosure arrows moved from the leading edge to the **trailing edge**; the row's left
+  padding is now symmetric (8 px), giving the label more room.
+- Click feedback:
+  - left press adds lw-pressed (light 9 % / dark 13 % stronger background, chevron turns accent);
+  - button release or a 180 ms fallback timer removes it;
+  - hover turns the chevron from faint to muted; revealer animation unchanged.
+- Verified on the real three-notebook sidebar (大学物理 / 电路基础 / 数电): no trailing numbers,
+  right-side chevrons, expanded section and pages render normally; all 60 selftests pass.
