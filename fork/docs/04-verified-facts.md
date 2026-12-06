@@ -203,3 +203,16 @@
 | 位置只在 `Control::close()` / 切换文档时写盘;页号变化时只更新内存 metadata | `Control.cpp:2387-2397`;`P18-restore.log` `store page=20 scroll=(0.0,100.0)` |
 | 侧栏点击当前已打开页面会直接返回(不重载、不重置位置) | `SidebarNotebook::openPage()`;P18 代码审查 |
 | 自检 `select-demo` 可走「侧栏行 → openPage → openFile(-1)」真实路径 | `SidebarNotebook.cpp`;`P18-restore.log` |
+
+## 自动保存性能(P19 诊断,2026-12-06)
+
+| 事实 | 证据 |
+|---|---|
+| 每次 autosave 全量重建 XML + gzip,耗时随文档线性增长:XML 1.1 MB ≈ 80–103 ms;XML 4.3 MB ≈ **354–468 ms** | `build/evidence/DIAG-autosave-*.log`;`fork/diagnostics/probe-*.log` |
+| `prepareSave` 持 `doc->lock_shared()` 仅 0.6–6.6 ms;排它锁 `updateDocumentInfo` <1 ms,锁等待 0 次(>20 ms) | 同上;说明 UI 不是被文档锁直接卡住 |
+| 4.3 MB XML 用 zlib level 6 单次压缩 40 ms、level 1 17 ms;C++ 侧 saveTo 354–468 ms 的大头是逐节点 `gzwrite` 小调用 | Python zlib 基准 + `XmlNode::writeOut` 实现 |
+| `XournalScheduler` 只有 1 个工作线程;autosave 运行 366–481 ms 期间 Render/Preview 任务排队等待 **130–470 ms** | `Scheduler.cpp` 单线程;`job type=2/1 waited ...` 日志 |
+| 每次保存写 temp + 整文件拷贝 `.bak` + rename 三个文件事件 | `AutosaveJob::writeTo` |
+| 页末 `emptyLastPageAppend=onDrawOfLastPage` 会在最后页画一笔后追加新页,但 `automatedInsertion=true` → **不滚动**(`shouldScrollToPage=false`) | `PageBackgroundChangeController.cpp:333`;`probe-onDrawAppend.log` |
+| 用户设置 `eagerPageCleanup=true`、`pdfPageCacheSize=10`;页面 buffer 缺失时 UI 显示 `Loading...` 并等 RenderJob | `settings.xml`;`PageView.cpp::drawLoadingPage` |
+| 本机合成输入下 autosave 期间无主线程 stall(全程仅启动 1 次 166 ms);「断笔/污渍」需用户侧诊断日志确认 OS/驱动停顿 | `probe-bigdoc.log` |

@@ -60,6 +60,7 @@ C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts
 | `docs/10-notebook-dock-phase0.md` | **P9 Phase 0**:Notebook Dock 独立挂载方案 + V1/V2 外观稿、图标清单与许可、风险与验收计划 |
 | `docs/11-notebook-library.md` | **P10**:笔记本库(打开/记录多个目录)、新建分区/页面、打开已有文件、迁移与验收 |
 | `docs/12-reading-position.md` | **P18**:记住阅读位置(恢复页号 + 页内滚动偏移)、metadata 格式、验证与限制 |
+| `docs/13-autosave-performance-diagnosis.md` | **P19**:自动保存性能诊断 + 优化方案书(全量保存/单线程排队/实测数据/P0–P3 方案) |
 
 ## 脚本
 

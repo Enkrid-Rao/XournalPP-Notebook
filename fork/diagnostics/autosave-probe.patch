@@ -1,0 +1,263 @@
+diff --git a/src/core/control/Control.cpp b/src/core/control/Control.cpp
+index af3714c..2b868e1 100644
+--- a/src/core/control/Control.cpp
++++ b/src/core/control/Control.cpp
+@@ -409,6 +409,19 @@ void Control::initWindow(MainWindow* win) {
+ 
+     g_signal_connect(win->getWindow(), "focus-out-event", G_CALLBACK(onWindowFocusOut), this);
+     this->enableAutosave(settings->getAutosaveMode() != AutosaveMode::OFF);
++
++    // Temporary diagnosis: main-loop heartbeat. A late beat means the UI thread was blocked.
++    g_timeout_add(50,
++                  +[](gpointer) -> gboolean {
++                      static gint64 last = 0;
++                      const gint64 now = g_get_monotonic_time();
++                      if (last != 0 && now - last > 120000) {
++                          g_message("XOPP-DIAG: UI stall %.1f ms", (now - last) / 1000.0);
++                      }
++                      last = now;
++                      return G_SOURCE_CONTINUE;
++                  },
++                  nullptr);
+ }
+ 
+ auto Control::autosaveCallback(Control* control) -> bool {
+@@ -589,6 +602,7 @@ void Control::updatePageNumbers(size_t page, size_t pdfPage) {
+     const auto [scrollX, scrollY] = this->getViewportPageOffset();
+     this->metadata->storeMetadata(this->doc->getEvMetadataFilename(), static_cast<int>(page),
+                                   getZoomControl()->getZoomReal(), scrollX, scrollY);
++    g_message("XOPP-DIAG: updatePageNumbers page=%zu scroll=(%.1f,%.1f)", page, scrollX, scrollY);
+     if (settings->isPageNumberInTitlebarShown()) {
+         this->updateWindowTitle();
+     }
+diff --git a/src/core/control/jobs/AutosaveJob.cpp b/src/core/control/jobs/AutosaveJob.cpp
+index 7a89469..c4da66b 100644
+--- a/src/core/control/jobs/AutosaveJob.cpp
++++ b/src/core/control/jobs/AutosaveJob.cpp
+@@ -105,16 +105,26 @@ void AutosaveJob::run() {
+         fs::path temp = target;
+         temp += u8"~";
+ 
++        const gint64 t0 = g_get_monotonic_time();
+         doc->lock_shared();
++        const gint64 t1 = g_get_monotonic_time();
+         handler.prepareSave(doc, target);
++        const gint64 t2 = g_get_monotonic_time();
+         doc->unlock_shared();
+ 
+         g_message("XOPP-AUTOSAVE: writing %s \"%s\"", backupOriginal ? "in-place" : "sidecar", target.string().c_str());
+         handler.saveTo(temp);
++        const gint64 t3 = g_get_monotonic_time();
++        g_message("XOPP-DIAG: autosave lock_shared_wait=%.1fms prepare=%.1fms (pages walk) gzip=%.1fms xml~",
++                  (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0);
+ 
+         doc->lock();
++        const gint64 t4 = g_get_monotonic_time();
+         handler.updateDocumentInfo(doc);
++        const gint64 t5 = g_get_monotonic_time();
+         doc->unlock();
++        g_message("XOPP-DIAG: autosave excl_lock_wait=%.1fms update=%.1fms", (t4 - t3) / 1000.0,
++                  (t5 - t4) / 1000.0);
+ 
+         this->error = handler.getErrorMessage();
+         if (!this->error.empty()) {
+diff --git a/src/core/control/jobs/Scheduler.cpp b/src/core/control/jobs/Scheduler.cpp
+index a1c7819..c80e180 100644
+--- a/src/core/control/jobs/Scheduler.cpp
++++ b/src/core/control/jobs/Scheduler.cpp
+@@ -2,6 +2,8 @@
+ 
+ #include <cinttypes>  // for PRId64
+ #include <cstdint>    // for uint64_t
++#include <mutex>      // XOPP-DIAG queue wait probe
++#include <unordered_map>
+ 
+ #include "control/jobs/Job.h"  // for Job, JOB_TYPE_RENDER
+ #include "util/Assert.h"       // for xoj_assert
+@@ -9,6 +11,11 @@
+ 
+ #include "config-debug.h"  // for DEBUG_SCHEDULER
+ 
++namespace {
++std::mutex diagEnqueueMutex;
++std::unordered_map<Job*, gint64> diagEnqueueTime;
++}  // namespace
++
+ #ifdef DEBUG_SCHEDULER
+ #define SDEBUG g_message
+ #else
+@@ -72,6 +79,10 @@ void Scheduler::addJob(Job* job, JobPriority priority) {
+     }
+ 
+     SDEBUG("add job: %" PRId64 "; type: %" PRId64, (uint64_t)job, (uint64_t)job->getType());
++    {
++        std::lock_guard lg(diagEnqueueMutex);
++        diagEnqueueTime[job] = g_get_monotonic_time();
++    }
+     this->jobQueueCond.notify_all();
+ }
+ 
+@@ -199,7 +210,24 @@ auto Scheduler::jobThreadCallback(Scheduler* scheduler) -> gpointer {
+         {
+             std::lock_guard lock{scheduler->jobRunningMutex};
+             SDEBUG("do job: %" PRId64, (uint64_t)job);
++            gint64 enqueuedAt = 0;
++            {
++                std::lock_guard lg(diagEnqueueMutex);
++                auto it = diagEnqueueTime.find(job);
++                if (it != diagEnqueueTime.end()) {
++                    enqueuedAt = it->second;
++                    diagEnqueueTime.erase(it);
++                }
++            }
++            const gint64 startedAt = g_get_monotonic_time();
++            if (enqueuedAt > 0 && startedAt - enqueuedAt > 50000) {
++                g_message("XOPP-DIAG: job type=%d waited %.1fms in queue", static_cast<int>(job->getType()),
++                          (startedAt - enqueuedAt) / 1000.0);
++            }
+             job->execute();
++            const gint64 jobEnd = g_get_monotonic_time();
++            g_message("XOPP-DIAG: job type=%d ran %.1fms", static_cast<int>(job->getType()),
++                      (jobEnd - startedAt) / 1000.0);
+             job->unref();
+         }
+ 
+diff --git a/src/core/control/tools/StrokeHandler.cpp b/src/core/control/tools/StrokeHandler.cpp
+index d84b1ca..204b36a 100644
+--- a/src/core/control/tools/StrokeHandler.cpp
++++ b/src/core/control/tools/StrokeHandler.cpp
+@@ -172,16 +172,20 @@ void StrokeHandler::onButtonReleaseEvent(const PositionInputData& pos, double zo
+     undo->addUndoAction(std::make_unique<InsertUndoAction>(page, layer, stroke.get()));
+ 
+     Settings* settings = control->getSettings();
++    g_message("XOPP-DIAG: emptyLastPageAppend=%d", static_cast<int>(settings->getEmptyLastPageAppend()));
+     if (settings->getEmptyLastPageAppend() == EmptyLastPageAppendType::OnDrawOfLastPage) {
+         auto* doc = control->getDocument();
+         doc->lock_shared();
+         auto pdfPageCount = doc->getPdfPageCount();
+         auto lastPage = doc->getPageCount() - 1;
+         doc->unlock_shared();
++        g_message("XOPP-DIAG: onDraw append check pdfPages=%zu current=%zu last=%zu", pdfPageCount,
++                  control->getCurrentPageNo(), lastPage);
+         if (pdfPageCount == 0) {
+             auto currentPage = control->getCurrentPageNo();
+             if (currentPage == lastPage) {
+                 control->insertNewPage(currentPage + 1, true);
++                g_message("XOPP-DIAG: onDraw appended new page after %zu", currentPage);
+             }
+         }
+     }
+@@ -201,9 +205,15 @@ void StrokeHandler::onButtonReleaseEvent(const PositionInputData& pos, double zo
+ 
+     auto ptr = stroke.get();
+     Document* doc = control->getDocument();
++    const gint64 lockStart = g_get_monotonic_time();
+     doc->lock();
++    const gint64 lockEnd = g_get_monotonic_time();
++    if (lockEnd - lockStart > 5000) {
++        g_message("XOPP-DIAG: stroke release doc lock wait %.1fms", (lockEnd - lockStart) / 1000.0);
++    }
+     layer->addElement(std::move(stroke));
+     doc->unlock();
++    g_message("XOPP-DIAG: stroke release finalize=%.1fms", (lockEnd - lockStart) / 1000.0);
+ 
+     // Blitt the stroke to the page's buffer and delete all views.
+     // Passing the empty Range() as no actual redrawing is necessary at this point
+@@ -263,6 +273,7 @@ void StrokeHandler::strokeRecognizerDetected(std::unique_ptr<Stroke> recognized,
+ void StrokeHandler::onButtonPressEvent(const PositionInputData& pos, double zoom) {
+     xoj_assert(!stroke);
+ 
++    g_message("XOPP-DIAG: stroke press at %.1f,%.1f", pos.x, pos.y);
+     this->buttonDownPoint.x = pos.x / zoom;
+     this->buttonDownPoint.y = pos.y / zoom;
+ 
+diff --git a/src/core/gui/Layout.cpp b/src/core/gui/Layout.cpp
+index 492fca7..96b2e52 100644
+--- a/src/core/gui/Layout.cpp
++++ b/src/core/gui/Layout.cpp
+@@ -53,7 +53,11 @@ void Layout::horizontalScrollChanged(GtkAdjustment* adjustment, Layout* layout)
+ }
+ 
+ void Layout::verticalScrollChanged(GtkAdjustment* adjustment, Layout* layout) {
++    const double old = layout->lastScrollVertical;
+     Layout::checkScroll(adjustment, layout->lastScrollVertical);
++    if (old >= 0 && std::abs(layout->lastScrollVertical - old) > 0.5) {
++        g_message("XOPP-DIAG: vscroll %.1f -> %.1f", old, layout->lastScrollVertical);
++    }
+     layout->updateVisibility();
+ 
+     layout->maybeAddLastPage(layout);
+@@ -384,6 +388,7 @@ void Layout::scrollAbs(double x, double y) {
+         return;
+     }
+ 
++    g_message("XOPP-DIAG: scrollAbs(%.1f, %.1f)", x, y);
+     gtk_adjustment_set_value(scrollHandling->getHorizontal(), x);
+     gtk_adjustment_set_value(scrollHandling->getVertical(), y);
+ }
+diff --git a/src/core/gui/PageView.cpp b/src/core/gui/PageView.cpp
+index 2754261..7b030f4 100644
+--- a/src/core/gui/PageView.cpp
++++ b/src/core/gui/PageView.cpp
+@@ -942,6 +942,7 @@ auto XojPageView::actionDelete() -> bool {
+ 
+ void XojPageView::drawLoadingPage(cairo_t* cr) {
+     static const string txtLoading = _("Loading...");
++    g_message("XOPP-DIAG: drawLoadingPage page=%p", static_cast<const void*>(this->page.get()));
+ 
+     cairo_set_source_rgb(cr, 1, 1, 1);
+     cairo_rectangle(cr, 0, 0, page->getWidth(), page->getHeight());
+diff --git a/src/core/gui/widgets/XournalWidget.cpp b/src/core/gui/widgets/XournalWidget.cpp
+index 0435848..54f0f98 100644
+--- a/src/core/gui/widgets/XournalWidget.cpp
++++ b/src/core/gui/widgets/XournalWidget.cpp
+@@ -256,6 +256,7 @@ static auto gtk_xournal_draw(GtkWidget* widget, cairo_t* cr) -> gboolean {
+ 
+     GtkXournal* xournal = GTK_XOURNAL(widget);
+ 
++    const gint64 drawStart = g_get_monotonic_time();
+     double x1 = NAN, x2 = NAN, y1 = NAN, y2 = NAN;
+ 
+     cairo_clip_extents(cr, &x1, &y1, &x2, &y2);
+@@ -306,6 +307,10 @@ static auto gtk_xournal_draw(GtkWidget* widget, cairo_t* cr) -> gboolean {
+         recolor->recolorCurrentCairoRegion(cr);
+     }
+ 
++    const gint64 drawUs = g_get_monotonic_time() - drawStart;
++    if (drawUs > 40000) {
++        g_message("XOPP-DIAG: canvas draw %.1fms", drawUs / 1000.0);
++    }
+     return true;
+ }
+ 
+diff --git a/src/core/model/Document.cpp b/src/core/model/Document.cpp
+index 8631c96..9866fd7 100644
+--- a/src/core/model/Document.cpp
++++ b/src/core/model/Document.cpp
+@@ -64,10 +64,24 @@ auto Document::freeTreeContentEntry(GtkTreeModel* treeModel, GtkTreePath* path,
+     return false;
+ }
+ 
+-void Document::lock() { this->documentLock.lock(); }
++void Document::lock() {
++    const gint64 t0 = g_get_monotonic_time();
++    this->documentLock.lock();
++    const gint64 waitUs = g_get_monotonic_time() - t0;
++    if (waitUs > 20000) {
++        g_message("XOPP-DIAG: doc lock wait %.1fms", waitUs / 1000.0);
++    }
++}
+ void Document::unlock() { this->documentLock.unlock(); }
+ auto Document::try_lock() -> bool { return this->documentLock.try_lock(); }
+-void Document::lock_shared() { this->documentLock.lock_shared(); }
++void Document::lock_shared() {
++    const gint64 t0 = g_get_monotonic_time();
++    this->documentLock.lock_shared();
++    const gint64 waitUs = g_get_monotonic_time() - t0;
++    if (waitUs > 20000) {
++        g_message("XOPP-DIAG: doc lock_shared wait %.1fms", waitUs / 1000.0);
++    }
++}
+ void Document::unlock_shared() { this->documentLock.unlock_shared(); }
+ auto Document::try_lock_shared() -> bool { return this->documentLock.try_lock_shared(); }
+ 

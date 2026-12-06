@@ -1,0 +1,55 @@
+xopp-Message: 22:37:11.905: XOPP-COLORS: config="D:\Temp\xopp-diag\config\xournalpp\notebook-colors.ini" overrides=0
+xopp-Message: 22:37:11.906: XOPP-UI: load "D:\Temp\xopp-diag\config\xournalpp\notebook-ui.ini" expanded=0 dockVisible=1 dockWidth=340
+xopp-Message: 22:37:11.908: XOPP-UI: load "D:\Temp\xopp-diag\config\xournalpp\notebook-ui.ini" expanded=0 dockVisible=1 dockWidth=340
+xopp-Message: 22:37:11.911: XOPP-DIAG: updatePageNumbers page=0 scroll=(0.0,0.0)
+xopp-Message: 22:37:11.985: XOPP-AUTOSAVE: schedule mode=on-change poll=5s throttle=300ms
+xopp-Message: 22:37:12.333: XOPP-DIAG: vscroll 0.0 -> 5.0
+xopp-Message: 22:37:12.334: XOPP-NOTEBOOK: current document is not a page in a recorded notebook ("d:\temp\xopp-diag\doc\big.xopp")
+xopp-Message: 22:37:12.345: XOPP-DIAG: updatePageNumbers page=0 scroll=(0.0,0.0)
+xopp-Message: 22:37:12.363: XOPP-DIAG: drawLoadingPage page=0000027180262b60
+xopp-Message: 22:37:12.371: XOPP-DIAG: vscroll 5.0 -> 9601.0
+xopp-Message: 22:37:12.373: XOPP-DIAG: updatePageNumbers page=5 scroll=(0.0,0.0)
+xopp-Message: 22:37:12.374: XOPP-POSITION: restored "D:\Temp\xopp-diag\doc\big.xopp" page=5 current=5
+xopp-Message: 22:37:12.378: XOPP-DIAG: job type=2 ran 32.0ms
+xopp-Message: 22:37:12.389: XOPP-DIAG: drawLoadingPage page=0000027180759130
+xopp-Message: 22:37:12.411: XOPP-UI: save "D:\Temp\xopp-diag\config\xournalpp\notebook-ui.ini" expanded=0 dockVisible=1 dockWidth=340
+xopp-Message: 22:37:12.674: XOPP-DIAG: job type=2 waited 327.6ms in queue
+xopp-Message: 22:37:12.714: XOPP-DIAG: job type=2 ran 41.3ms
+xopp-Message: 22:37:12.715: XOPP-DIAG: job type=2 waited 369.4ms in queue
+xopp-Message: 22:37:12.747: XOPP-DIAG: job type=2 ran 32.4ms
+xopp-Message: 22:37:12.747: XOPP-DIAG: job type=2 waited 402.1ms in queue
+xopp-Message: 22:37:12.811: XOPP-DIAG: job type=2 ran 62.9ms
+xopp-Message: 22:37:12.811: XOPP-DIAG: job type=2 waited 465.4ms in queue
+xopp-Message: 22:37:12.813: XOPP-DIAG: job type=2 ran 2.2ms
+xopp-Message: 22:37:12.814: XOPP-DIAG: job type=2 waited 467.7ms in queue
+xopp-Message: 22:37:12.816: XOPP-DIAG: job type=2 ran 2.1ms
+xopp-Message: 22:37:12.816: XOPP-DIAG: job type=2 waited 450.4ms in queue
+xopp-Message: 22:37:12.850: XOPP-DIAG: job type=2 ran 34.2ms
+xopp-Message: 22:37:31.034: XOPP-DIAG: stroke press at 87.0,122.0
+xopp-Message: 22:37:31.145: XOPP-DIAG: emptyLastPageAppend=1
+xopp-Message: 22:37:31.145: XOPP-DIAG: onDraw append check pdfPages=0 current=5 last=5
+xopp-Message: 22:37:31.147: XOPP-DIAG: onDraw appended new page after 5
+xopp-Message: 22:37:31.147: XOPP-DIAG: stroke release finalize=0.0ms
+xopp-Message: 22:37:31.148: XOPP-AUTOSAVE: mode=on-change action=write reason=on-change
+xopp-Message: 22:37:31.148: XOPP-DIAG: job type=2 ran 0.1ms
+xopp-Message: 22:37:31.154: XOPP-AUTOSAVE: writing in-place "D:\Temp\xopp-diag\doc\big.xopp"
+xopp-Message: 22:37:31.526: XOPP-DIAG: autosave lock_shared_wait=0.0ms prepare=5.5ms (pages walk) gzip=373.7ms xml~
+xopp-Message: 22:37:31.527: XOPP-DIAG: autosave excl_lock_wait=0.2ms update=0.0ms
+xopp-Message: 22:37:31.536: XOPP-AUTOSAVE: backup "D:\Temp\xopp-diag\doc\big.xopp" -> "D:\Temp\xopp-diag\doc\big.xopp.bak"
+xopp-Message: 22:37:31.539: XOPP-AUTOSAVE: in-place success "D:\Temp\xopp-diag\doc\big.xopp" (modified flag cleared; undo canUndo=1 canRedo=0 isChangedAutosave=0)
+xopp-Message: 22:37:31.539: XOPP-DIAG: job type=3 ran 392.1ms
+xopp-Message: 22:37:32.286: XOPP-DIAG: job type=1 ran 0.2ms
+xopp-Message: 22:37:32.287: XOPP-DIAG: job type=1 ran 0.2ms
+xopp-Message: 22:38:03.188: XOPP-DIAG: stroke press at 33.0,212.0
+xopp-Message: 22:38:03.261: XOPP-DIAG: emptyLastPageAppend=1
+xopp-Message: 22:38:03.262: XOPP-DIAG: onDraw append check pdfPages=0 current=5 last=6
+xopp-Message: 22:38:03.262: XOPP-DIAG: stroke release finalize=0.0ms
+xopp-Message: 22:38:03.262: XOPP-DIAG: job type=2 ran 0.0ms
+xopp-Message: 22:38:03.264: XOPP-AUTOSAVE: mode=on-change action=write reason=on-change
+xopp-Message: 22:38:03.268: XOPP-AUTOSAVE: writing in-place "D:\Temp\xopp-diag\doc\big.xopp"
+xopp-Message: 22:38:03.656: XOPP-DIAG: autosave lock_shared_wait=0.0ms prepare=3.0ms (pages walk) gzip=388.6ms xml~
+xopp-Message: 22:38:03.657: XOPP-DIAG: autosave excl_lock_wait=0.5ms update=0.0ms
+xopp-Message: 22:38:03.662: XOPP-AUTOSAVE: backup "D:\Temp\xopp-diag\doc\big.xopp" -> "D:\Temp\xopp-diag\doc\big.xopp.bak"
+xopp-Message: 22:38:03.665: XOPP-AUTOSAVE: in-place success "D:\Temp\xopp-diag\doc\big.xopp" (modified flag cleared; undo canUndo=1 canRedo=0 isChangedAutosave=0)
+xopp-Message: 22:38:03.665: XOPP-DIAG: job type=3 ran 400.0ms
+xopp-Message: 22:38:07.279: XOPP-DIAG: job type=1 ran 0.2ms

@@ -3,6 +3,28 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-06 — **P19:自动保存性能诊断 + 方案书(待拍板)**
+
+- 用户反馈:自动保存时进入「加载状态」,打断书写;书写出现「突然滑动」并产生大量污渍;
+  换其它自动保存模式仍出现。
+- 诊断(隔离 XDG + 临时探针,不改 master 行为):
+  - 全量保存:XML 1.1 MB ≈ 80–103 ms;XML 4.3 MB ≈ **354–468 ms**/次;
+    `prepareSave` 仅 3–7 ms(持共享锁),写盘大头是逐节点 `gzwrite` + gzip;
+  - `XournalScheduler` 单线程,autosave 运行时 Render/Preview 排队等待 **130–470 ms**
+    → 页面 buffer 缺失就显示 `Loading...` 并等待,正是「加载状态」;
+  - 每次保存还整文件拷 `.bak` + temp + rename,Defender 扫描面 ×3;
+  - 本机鼠标合成输入下 autosave 期间主线程 stall=0(全程仅启动 1 次),
+    「断笔/长直线污渍」需用户侧录屏 + 诊断日志锁定(OS/Defender 或数位板驱动);
+  - 排除:页末 `onDrawOfLastPage` 追加页(`automatedInsertion=true` → 不滚动);
+    P18 位置恢复不在保存路径;autosave 持锁 <7 ms。
+- 方案:P0 空闲才写 + 2 s 最短间隔 + `.bak` 降频(当天可上线);
+  P1 专用保存线程 + 合并写 + 缓冲序列化 + gzip level 1(预计 0.4 s → 60–100 ms);
+  P2 笔画断点守卫(卡顿后不连线,防污渍);P3 内置诊断开关 + 10 分钟压测。
+- 文档:`fork/docs/13-autosave-performance-diagnosis.md`;
+  探针:`fork/diagnostics/autosave-probe.patch` + `probe-*.log`。
+- 待用户确认:录屏/文档/设备;是否接受 P0 默认空闲写与 gzip level 1;是否立即实施 P0。
+
+---
 ## 2026-12-06 — **P18:记住阅读位置(页 + 页内滚动)**
 
 - 起因:用户要求「记住上次浏览的位置,不然每次都得翻很久」。侧栏 `openPage()` 把
