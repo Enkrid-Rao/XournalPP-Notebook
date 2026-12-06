@@ -127,6 +127,7 @@ namespace {
 struct AutosaveState {
     gint64 changeUs = 0;
     gint64 writeUs = 0;
+    bool writeQueued = false;
 };
 std::unordered_map<Control*, AutosaveState> autosaveState;
 
@@ -135,6 +136,14 @@ auto secondsSince(gint64 now, gint64 then) -> int {
         return 1 << 30;
     }
     return static_cast<int>(std::clamp<gint64>((now - then) / G_USEC_PER_SEC, 0, (1 << 30) - 1));
+}
+
+/// Milliseconds since `then`, or -1 when nothing has been written yet.
+auto msSince(gint64 now, gint64 then) -> long long {
+    if (then <= 0) {
+        return -1;
+    }
+    return std::max<long long>(0, (now - then) / 1000);
 }
 
 void logAttempt(AutosaveMode mode, const char* action, const char* reason) {
@@ -148,23 +157,23 @@ void queueAutosave(Control* c, AutosaveMode mode, const char* reason) {
     job->unref();
 }
 
+/// AFTER_DELAY is still decided by the page-refresh poll: one write once the document has been
+/// idle for the configured number of seconds. ON_CHANGE no longer comes through here.
 void autosavePoll(Control* c) {
     Settings* s = c->getSettings();
     const AutosaveMode mode = s->getAutosaveMode();
-    if ((mode != AutosaveMode::ON_CHANGE && mode != AutosaveMode::AFTER_DELAY) ||
-        !c->getUndoRedoHandler()->isChangedAutosave()) {
+    if (mode != AutosaveMode::AFTER_DELAY || !c->getUndoRedoHandler()->isChangedAutosave()) {
         return;
     }
     const gint64 now = g_get_monotonic_time();
     AutosaveState& state = autosaveState[c];
-    state.changeUs = state.changeUs ? state.changeUs : now;
     const int change = secondsSince(now, state.changeUs);
     const int write = secondsSince(now, state.writeUs);
     if (Settings::autosaveShouldWrite(mode, true, change, write, true, s->getAutosaveDelay())) {
         state.writeUs = now;
-        queueAutosave(c, mode, mode == AutosaveMode::ON_CHANGE ? "on-change" : "after-delay");
+        queueAutosave(c, mode, "after-delay");
     } else {
-        logAttempt(mode, "skip", mode == AutosaveMode::ON_CHANGE ? "throttle" : "delay-pending");
+        logAttempt(mode, "skip", "delay-pending");
     }
 }
 
@@ -239,6 +248,11 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool di
 }
 
 Control::~Control() {
+    // Cancel any AutosaveJob completion idle that is still in flight before tearing down.
+    if (this->autosaveLifetime) {
+        this->autosaveLifetime->alive = false;
+    }
+    this->cancelOnChangeAutosaveTimer();
     if (this->changeTimout) {
         g_source_remove(this->changeTimout);
         this->changeTimout = 0;
@@ -411,16 +425,157 @@ auto Control::autosaveCallback(Control* control) -> bool {
 }
 
 void Control::enableAutosave(bool enable) {
-    // The page-change poll is the single scheduler. ON_CHANGE lowers it to 2 s;
-    // AFTER_DELAY uses 1 s so the configured delay is respected within a second.
+    // ON_CHANGE is event driven (undoRedoChanged -> scheduleOnChangeAutosave), so the poll below
+    // no longer decides it; it only keeps refreshing changed-page previews. AFTER_DELAY keeps a
+    // 1 s poll so the configured delay is respected within a second.
+    this->cancelOnChangeAutosaveTimer();
     if (this->changeTimout) {
         g_source_remove(this->changeTimout);
         this->changeTimout = 0;
     }
     const AutosaveMode mode = enable ? settings->getAutosaveMode() : AutosaveMode::OFF;
-    const guint interval = mode == AutosaveMode::ON_CHANGE ? 2 : mode == AutosaveMode::AFTER_DELAY ? 1 : 5;
+    const guint interval = mode == AutosaveMode::AFTER_DELAY ? 1 : 5;
     this->changeTimout = g_timeout_add_seconds(interval, xoj::util::wrap_v<checkChangedDocument>, this);
-    g_message("XOPP-AUTOSAVE: schedule mode=%s poll=%us", Settings::autosaveModeName(mode), interval);
+    g_message("XOPP-AUTOSAVE: schedule mode=%s poll=%us throttle=%dms", Settings::autosaveModeName(mode),
+              interval, settings->getAutosaveOnChangeDelayMs());
+    if (mode == AutosaveMode::ON_CHANGE) {
+        // Switching to ON_CHANGE while the document is dirty should save right away.
+        this->scheduleOnChangeAutosave();
+    }
+}
+
+void Control::cancelOnChangeAutosaveTimer() {
+    if (this->autosaveOnChangeTimeout) {
+        g_source_remove(this->autosaveOnChangeTimeout);
+        this->autosaveOnChangeTimeout = 0;
+    }
+    if (this->autosaveOnChangeIdle) {
+        g_source_remove(this->autosaveOnChangeIdle);
+        this->autosaveOnChangeIdle = 0;
+    }
+}
+
+auto Control::getAutosaveLifetime() const -> std::weak_ptr<AutosaveLifetime> {
+    return this->autosaveLifetime;
+}
+
+auto Control::isAutosaveSnapshotSafe() const -> bool {
+    return !this->autosaveSelectionActive.load(std::memory_order_relaxed);
+}
+
+gboolean Control::onAutosaveOnChangeTimeout(gpointer data) {
+    auto* control = static_cast<Control*>(data);
+    control->autosaveOnChangeTimeout = 0;
+    control->flushOnChangeAutosave();
+    return G_SOURCE_REMOVE;
+}
+
+gboolean Control::onAutosaveOnChangeIdle(gpointer data) {
+    auto* control = static_cast<Control*>(data);
+    control->autosaveOnChangeIdle = 0;
+
+    AutosaveState& state = autosaveState[control];
+    if (!control->settings || !control->undoRedo ||
+        control->settings->getAutosaveMode() != AutosaveMode::ON_CHANGE ||
+        !control->undoRedo->isChangedAutosave()) {
+        // The change disappeared (undo back to the saved state) or the mode changed meanwhile.
+        state.writeQueued = false;
+        state.writeUs = 0;  // no write happened: the next change may go out immediately
+        return G_SOURCE_REMOVE;
+    }
+    if (!control->isAutosaveSnapshotSafe()) {
+        // An EditSelection detaches its elements from the page. Wait for clearSelection(), which
+        // calls setClipboardHandlerSelection() and reschedules us.
+        state.writeQueued = false;
+        state.writeUs = 0;
+        logAttempt(AutosaveMode::ON_CHANGE, "skip", "selection-active");
+        return G_SOURCE_REMOVE;
+    }
+    queueAutosave(control, AutosaveMode::ON_CHANGE, "on-change");
+    return G_SOURCE_REMOVE;
+}
+
+void Control::scheduleOnChangeAutosave() {
+    if (!this->settings || !this->undoRedo) {
+        return;
+    }
+    if (this->settings->getAutosaveMode() != AutosaveMode::ON_CHANGE) {
+        return;
+    }
+    if (!this->undoRedo->isChangedAutosave()) {
+        return;
+    }
+
+    AutosaveState& state = autosaveState[this];
+    const gint64 now = g_get_monotonic_time();
+    state.changeUs = now;
+
+    // A write is already queued or running: it will see the current undo stack, and
+    // onAutosaveJobFinished() decides whether another write is needed.
+    if (state.writeQueued) {
+        return;
+    }
+
+    const int intervalMs = this->settings->getAutosaveOnChangeDelayMs();
+    if (Settings::autosaveOnChangeShouldWrite(true, false, msSince(now, state.writeUs), intervalMs)) {
+        this->flushOnChangeAutosave();
+        return;
+    }
+
+    // Throttle: wake up exactly when the minimum spacing between writes has elapsed.
+    const gint64 dueUs = state.writeUs + static_cast<gint64>(intervalMs) * 1000;
+    const guint delayMs = static_cast<guint>(std::max<gint64>(1, (dueUs - now + 999) / 1000));
+    this->cancelOnChangeAutosaveTimer();
+    this->autosaveOnChangeTimeout = g_timeout_add(delayMs, &Control::onAutosaveOnChangeTimeout, this);
+}
+
+void Control::flushOnChangeAutosave() {
+    if (!this->settings || !this->undoRedo) {
+        return;
+    }
+    if (this->settings->getAutosaveMode() != AutosaveMode::ON_CHANGE) {
+        return;
+    }
+    if (!this->undoRedo->isChangedAutosave()) {
+        return;
+    }
+
+    AutosaveState& state = autosaveState[this];
+    if (state.writeQueued) {
+        return;
+    }
+    const gint64 now = g_get_monotonic_time();
+    if (!Settings::autosaveOnChangeShouldWrite(true, false, msSince(now, state.writeUs),
+                                               this->settings->getAutosaveOnChangeDelayMs())) {
+        this->scheduleOnChangeAutosave();
+        return;
+    }
+
+    this->cancelOnChangeAutosaveTimer();
+    state.writeQueued = true;
+    state.writeUs = now;
+    // Defer the job to an idle callback: undoRedoChanged() fires from inside selection actions,
+    // where elements are detached from the page until the action finishes. Snapshotting right
+    // here could save a document that is missing the element being edited.
+    this->autosaveOnChangeIdle = g_idle_add(&Control::onAutosaveOnChangeIdle, this);
+}
+
+void Control::onAutosaveJobFinished() {
+    AutosaveState& state = autosaveState[this];
+    state.writeQueued = false;
+    if (!this->settings || !this->undoRedo) {
+        return;
+    }
+    if (this->settings->getAutosaveMode() != AutosaveMode::ON_CHANGE) {
+        return;
+    }
+    if (!this->isAutosaveSnapshotSafe()) {
+        // clearSelection() will reschedule once the elements are back in their layer.
+        return;
+    }
+    if (this->undoRedo->isChangedAutosave()) {
+        this->scheduleOnChangeAutosave();
+    }
 }
 
 void Control::updatePageNumbers(size_t page, size_t pdfPage) {
@@ -1205,6 +1360,9 @@ void Control::undoRedoChanged() {
     if (this->settings && this->undoRedo && this->settings->getAutosaveMode() != AutosaveMode::OFF &&
         undoRedo->isChangedAutosave()) {
         autosaveState[this].changeUs = g_get_monotonic_time();
+        if (this->settings->getAutosaveMode() == AutosaveMode::ON_CHANGE) {
+            this->scheduleOnChangeAutosave();
+        }
     }
     this->actionDB->enableAction(Action::UNDO, undoRedo->canUndo());
     this->actionDB->enableAction(Action::REDO, undoRedo->canRedo());
@@ -2524,6 +2682,15 @@ void Control::clearSelection() {
 void Control::setClipboardHandlerSelection(EditSelection* selection) {
     if (this->clipboardHandler) {
         this->clipboardHandler->setSelection(selection);
+    }
+
+    const bool active = selection != nullptr;
+    const bool wasActive = this->autosaveSelectionActive.exchange(active, std::memory_order_relaxed);
+    if (!active && wasActive && this->settings && this->undoRedo &&
+        this->settings->getAutosaveMode() == AutosaveMode::ON_CHANGE && this->undoRedo->isChangedAutosave()) {
+        // clearSelection() puts the detached elements back into their layer: the ON_CHANGE write
+        // that was deferred while the selection was active can run now.
+        this->scheduleOnChangeAutosave();
     }
 }
 

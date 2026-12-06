@@ -797,10 +797,29 @@ void SidebarNotebook::performA3Edit() {
     xournal->setSelection(selection.release());
     const char* action = (this->a3EditIndex % 2 == 0) ? "apply-heading-2" : "apply-heading-3";
     g_action_group_activate_action(G_ACTION_GROUP(this->control->getGtkWindow()), action, nullptr);
-    xournal->clearSelection();
+    // Test hook: keep the selection alive for N ms so the deferred-autosave path can be exercised
+    // (an EditSelection detaches its elements from the page until it is cleared).
+    int holdSelectionMs = 0;
+    if (const char* raw = g_getenv("XOPP_A3_HOLD_SELECTION_MS"); raw && *raw) {
+        holdSelectionMs = std::max(0, std::atoi(raw));
+    }
+    if (holdSelectionMs > 0) {
+        g_timeout_add(holdSelectionMs, &SidebarNotebook::a3ClearSelection, this);
+    } else {
+        xournal->clearSelection();
+    }
     g_message("XOPP-A3-EDIT: edit=%d action=%s", this->a3EditIndex + 1, action);
     ++this->a3EditIndex;
     --this->a3EditsRemaining;
+}
+
+gboolean SidebarNotebook::a3ClearSelection(gpointer data) {
+    auto* self = static_cast<SidebarNotebook*>(data);
+    if (self->control->getWindow() && self->control->getWindow()->getXournal()) {
+        self->control->getWindow()->getXournal()->clearSelection();
+    }
+    g_message("XOPP-A3-EDIT: selection cleared after hold");
+    return G_SOURCE_REMOVE;
 }
 
 gboolean SidebarNotebook::a3EditTick(gpointer data) {
@@ -3810,19 +3829,25 @@ void SidebarNotebook::runSelfTestStep() {
                            " icons=" + std::to_string(withIcon));
             return;
         }
-        case 25: {  // A3: pure decision matrix for the four modes (no wall-clock flakiness)
+        case 25: {  // A3: pure decision matrix (no wall-clock flakiness)
             const bool pass =
                     !Settings::autosaveShouldWrite(AutosaveMode::OFF, true, 100, 100, false, 5) &&
-                    Settings::autosaveShouldWrite(AutosaveMode::ON_CHANGE, true, 3, 2, true, 5) &&
-                    !Settings::autosaveShouldWrite(AutosaveMode::ON_CHANGE, true, 3, 1, true, 5) &&
-                    !Settings::autosaveShouldWrite(AutosaveMode::ON_CHANGE, false, 100, 100, true, 5) &&
+                    // ON_CHANGE is event driven: first change, throttle window, in-flight write, clean doc.
+                    Settings::autosaveOnChangeShouldWrite(true, false, -1, 300) &&
+                    Settings::autosaveOnChangeShouldWrite(true, false, 300, 300) &&
+                    !Settings::autosaveOnChangeShouldWrite(true, false, 299, 300) &&
+                    !Settings::autosaveOnChangeShouldWrite(true, true, 5000, 300) &&
+                    !Settings::autosaveOnChangeShouldWrite(false, false, 5000, 300) &&
+                    // The poll no longer writes for ON_CHANGE.
+                    !Settings::autosaveShouldWrite(AutosaveMode::ON_CHANGE, true, 100, 100, true, 5) &&
                     Settings::autosaveShouldWrite(AutosaveMode::AFTER_DELAY, true, 5, 100, true, 5) &&
                     !Settings::autosaveShouldWrite(AutosaveMode::AFTER_DELAY, true, 4, 100, true, 5) &&
                     Settings::autosaveShouldWrite(AutosaveMode::ON_WINDOW_CHANGE, true, 0, 0, false, 5) &&
                     !Settings::autosaveShouldWrite(AutosaveMode::ON_WINDOW_CHANGE, true, 0, 0, true, 5);
             record(pass, "autosave-mode-matrix",
-                   "off=false on-change(>=2s)=true on-change(<2s)=false after-delay(>=5s)=true "
-                   "after-delay(<5s)=false window-change(focus-out)=true window-change(focused)=false");
+                   "off=false on-change(first)=true on-change(>=300ms)=true on-change(<300ms)=false "
+                   "on-change(in-flight)=false after-delay(>=5s)=true after-delay(<5s)=false "
+                   "window-change(focus-out)=true window-change(focused)=false");
             return;
         }
         case 26: {

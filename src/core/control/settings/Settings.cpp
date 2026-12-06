@@ -128,6 +128,7 @@ void Settings::loadDefault() {
     this->autosaveEnabled = true;
     this->autosaveMode = AutosaveMode::AFTER_DELAY;
     this->autosaveDelay = 5;
+    this->autosaveOnChangeDelayMs = 300;
 
     this->addHorizontalSpace = false;
     this->addHorizontalSpaceAmountRight = 150;
@@ -524,6 +525,9 @@ void Settings::parseItem(xmlDocPtr doc, xmlNodePtr cur) {
         const auto raw = g_ascii_strtoll(reinterpret_cast<const char*>(value), nullptr, 10);
         this->autosaveDelay = std::clamp(static_cast<int>(raw), 1, 600);
         this->autosaveDelaySeen = true;
+    } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autosaveOnChangeDelayMs")) == 0) {
+        const auto raw = g_ascii_strtoll(reinterpret_cast<const char*>(value), nullptr, 10);
+        this->autosaveOnChangeDelayMs = std::clamp(static_cast<int>(raw), 50, 10000);
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autosaveEnabled")) == 0) {
         this->autosaveEnabled = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autosaveTimeout")) == 0) {
@@ -1128,6 +1132,7 @@ void Settings::save() {
 
     saveProperty("autosaveMode", static_cast<int>(this->autosaveMode), root);
     SAVE_INT_PROP(autosaveDelay);
+    SAVE_INT_PROP(autosaveOnChangeDelayMs);
 
     SAVE_BOOL_PROP(addHorizontalSpace);
     SAVE_INT_PROP(addHorizontalSpaceAmountRight);
@@ -1427,6 +1432,17 @@ void Settings::setAutosaveDelay(int seconds) {
     save();
 }
 
+auto Settings::getAutosaveOnChangeDelayMs() const -> int { return this->autosaveOnChangeDelayMs; }
+
+void Settings::setAutosaveOnChangeDelayMs(int milliseconds) {
+    const int clamped = std::clamp(milliseconds, 50, 10000);
+    if (this->autosaveOnChangeDelayMs == clamped) {
+        return;
+    }
+    this->autosaveOnChangeDelayMs = clamped;
+    save();
+}
+
 auto Settings::autosaveModeName(AutosaveMode mode) -> const char* {
     static constexpr const char* names[] = {"off", "on-change", "after-delay", "on-window-change"};
     const int index = static_cast<int>(mode);
@@ -1439,12 +1455,24 @@ bool Settings::autosaveShouldWrite(AutosaveMode mode, bool modified, int seconds
         return false;
     }
     if (mode == AutosaveMode::ON_CHANGE) {
-        return secondsSinceWrite >= 2;
+        // ON_CHANGE is event driven, see autosaveOnChangeShouldWrite(). The poll never decides it.
+        return false;
     }
     if (mode == AutosaveMode::AFTER_DELAY) {
         return secondsSinceChange >= std::clamp(delay, 1, 600);
     }
     return !windowFocused;
+}
+
+bool Settings::autosaveOnChangeShouldWrite(bool modified, bool writeQueued, long long msSinceWrite,
+                                           int intervalMs) {
+    if (!modified || writeQueued) {
+        return false;
+    }
+    if (msSinceWrite < 0) {
+        return true;  // nothing written yet: save the first change right away
+    }
+    return msSinceWrite >= std::clamp(intervalMs, 50, 10000);
 }
 
 auto Settings::getAddVerticalSpace() const -> bool { return this->addVerticalSpace; }

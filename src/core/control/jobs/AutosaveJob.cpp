@@ -18,11 +18,21 @@
 
 #include "filesystem.h"  // for path
 
-AutosaveJob::AutosaveJob(Control* control): control(control) {}
+AutosaveJob::AutosaveJob(Control* control): control(control), lifetime(control->getAutosaveLifetime()) {}
 
 AutosaveJob::~AutosaveJob() = default;
 
 void AutosaveJob::afterRun() {
+    // Runs on the UI thread and may be queued across a Control teardown: bail out if Control is gone.
+    const auto life = this->lifetime.lock();
+    if (!life || !life->alive) {
+        return;
+    }
+
+    // Release the ON_CHANGE in-flight slot before reporting anything, so a failed write does not
+    // block the next autosave.
+    control->onAutosaveJobFinished();
+
     static std::atomic<bool> errorReported{false};
     if (this->error.empty() || errorReported.exchange(true)) {
         return;
@@ -76,6 +86,14 @@ void AutosaveJob::run() {
     doc->lock_shared();
     const fs::path docPath = doc->getFilepath();
     doc->unlock_shared();
+
+    // An EditSelection removes its elements from the layer until it is cleared: a snapshot taken
+    // now would silently drop them. Control reschedules the write when the selection goes away.
+    if (!control->isAutosaveSnapshotSafe()) {
+        g_message("XOPP-AUTOSAVE: skip (selection active) for \"%s\"", docPath.string().c_str());
+        callAfterRun();
+        return;
+    }
 
     const bool inPlace = !docPath.empty();
     const fs::path sidecar = sidecarPathFor(docPath);
@@ -148,6 +166,7 @@ void AutosaveJob::run() {
                       "isChangedAutosave=%d)",
                       docPath.string().c_str(), undo->canUndo() ? 1 : 0, undo->canRedo() ? 1 : 0,
                       undo->isChangedAutosave() ? 1 : 0);
+            callAfterRun();
             return;
         }
         inPlaceError = this->error;
@@ -169,9 +188,9 @@ void AutosaveJob::run() {
     // Report an in-place failure once even when the sidecar fallback itself succeeded.
     if (!inPlaceError.empty()) {
         this->error = inPlaceError;
-        callAfterRun();
-    } else if (!sidecarOk) {
-        callAfterRun();
     }
+    // Always notify Control that the write finished, success included: the ON_CHANGE scheduler
+    // uses this to release its in-flight slot and to catch changes made during the write.
+    callAfterRun();
 }
 auto AutosaveJob::getType() -> JobType { return JOB_TYPE_AUTOSAVE; }

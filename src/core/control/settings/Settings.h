@@ -286,9 +286,19 @@ public:
     int getAutosaveDelay() const;
     void setAutosaveDelay(int seconds);
 
+    /// Minimum spacing between two ON_CHANGE writes, in milliseconds (50..10000).
+    /// The first change after this spacing is written immediately; while changes keep coming,
+    /// writes are throttled to one per interval.
+    int getAutosaveOnChangeDelayMs() const;
+    void setAutosaveOnChangeDelayMs(int milliseconds);
+
     /// Pure decision function (no timers); used by Control and the selftest matrix.
     static bool autosaveShouldWrite(AutosaveMode mode, bool modified, int secondsSinceChange,
                                     int secondsSinceWrite, bool windowFocused, int delay);
+    /// ON_CHANGE is event driven: true when a dirty document may be written now.
+    /// msSinceWrite < 0 means "never written yet".
+    static bool autosaveOnChangeShouldWrite(bool modified, bool writeQueued, long long msSinceWrite,
+                                            int intervalMs);
     static const char* autosaveModeName(AutosaveMode mode);
 
     bool getAddVerticalSpace() const;
@@ -911,6 +921,11 @@ private:
     int autosaveDelay{5};
     bool autosaveModeSeen{false};
     bool autosaveDelaySeen{false};
+
+    /**
+     * ON_CHANGE write throttle in milliseconds (new key, no migration needed)
+     */
+    int autosaveOnChangeDelayMs{300};
 
     /**
      * Allow scroll outside the page display area (horizontal)

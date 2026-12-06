@@ -66,6 +66,11 @@ private:
      */
     void updatePressureSensitivityOptions();
 
+    /**
+     * Only the spinner of the active autosave mode stays sensitive.
+     */
+    void updateAutosaveModeSensitivity();
+
 private:
     void load();
     void loadCheckbox(const char* name, bool value);

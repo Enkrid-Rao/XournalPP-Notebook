@@ -114,6 +114,7 @@ private:
     static gboolean onExpansionSaveTick(gpointer data);
     void performA3Edit();
     static gboolean a3EditTick(gpointer data);
+    static gboolean a3ClearSelection(gpointer data);
     void updateMetaVisibility(int width);
     void updatePageMetaText();
     static void onRootSizeAllocate(GtkWidget* widget, GdkRectangle* allocation, SidebarNotebook* self);

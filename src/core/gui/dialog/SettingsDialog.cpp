@@ -1,6 +1,7 @@
 #include "SettingsDialog.h"
 
 #include <algorithm>    // for max
+#include <cmath>        // for lround
 #include <cstddef>      // for NULL, size_t
 #include <type_traits>  // for __underlying_type_im...
 
@@ -84,11 +85,7 @@ SettingsDialog::SettingsDialog(GladeSearchpath* gladeSearchPath, Settings* setti
                              G_CALLBACK(+[](SettingsDialog* self) { self->updatePressureSensitivityOptions(); }), this);
 
     g_signal_connect_swapped(builder.get("comboAutosaveMode"), "changed", G_CALLBACK(+[](SettingsDialog* self) {
-                                 GtkWidget* spin = self->builder.get("spAutosaveDelay");
-                                 GtkWidget* combo = self->builder.get("comboAutosaveMode");
-                                 gtk_widget_set_sensitive(
-                                         spin, gtk_combo_box_get_active(GTK_COMBO_BOX(combo)) ==
-                                                       static_cast<int>(AutosaveMode::AFTER_DELAY));
+                                 self->updateAutosaveModeSensitivity();
                              }),
                              this);
 
@@ -287,6 +284,15 @@ void SettingsDialog::updatePressureSensitivityOptions() {
     gtk_widget_set_sensitive(sensitivityOptionsFrame, havePressureInput);
 }
 
+void SettingsDialog::updateAutosaveModeSensitivity() {
+    GtkWidget* combo = builder.get("comboAutosaveMode");
+    const int mode = std::max(0, gtk_combo_box_get_active(GTK_COMBO_BOX(combo)));
+    gtk_widget_set_sensitive(builder.get("spAutosaveDelay"),
+                             mode == static_cast<int>(AutosaveMode::AFTER_DELAY));
+    gtk_widget_set_sensitive(builder.get("spAutosaveOnChange"),
+                             mode == static_cast<int>(AutosaveMode::ON_CHANGE));
+}
+
 void SettingsDialog::customHandRecognitionToggled() {
     GtkWidget* cbTouchDisableMethod = builder.get("cbTouchDisableMethod");
     int touchMethod = gtk_combo_box_get_active(GTK_COMBO_BOX(cbTouchDisableMethod));
@@ -346,7 +352,9 @@ void SettingsDialog::load() {
     gtk_combo_box_set_active(GTK_COMBO_BOX(comboAutosaveMode), static_cast<int>(settings->getAutosaveMode()));
     GtkWidget* spAutosaveDelay = builder.get("spAutosaveDelay");
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(spAutosaveDelay), settings->getAutosaveDelay());
-    gtk_widget_set_sensitive(spAutosaveDelay, settings->getAutosaveMode() == AutosaveMode::AFTER_DELAY);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(builder.get("spAutosaveOnChange")),
+                              settings->getAutosaveOnChangeDelayMs() / 1000.0);
+    this->updateAutosaveModeSensitivity();
     loadCheckbox("cbAddVerticalSpace", settings->getAddVerticalSpace());
     loadCheckbox("cbAddHorizontalSpace", settings->getAddHorizontalSpace());
     loadCheckbox("cbUnlimitedScrolling", settings->getUnlimitedScrolling());
@@ -633,12 +641,6 @@ void SettingsDialog::load() {
     disableWithCheckbox("cbUnlimitedScrolling", "cbAddVerticalSpace");
     disableWithCheckbox("cbUnlimitedScrolling", "cbAddHorizontalSpace");
 
-    {
-        GtkWidget* spin = builder.get("spAutosaveDelay");
-        GtkWidget* combo = builder.get("comboAutosaveMode");
-        gtk_widget_set_sensitive(spin, gtk_combo_box_get_active(GTK_COMBO_BOX(combo)) ==
-                                                 static_cast<int>(AutosaveMode::AFTER_DELAY));
-    }
     enableWithCheckbox("cbIgnoreFirstStylusEvents", "spNumIgnoredStylusEvents");
     enableWithEnabledCheckbox("cbAddVerticalSpace", "spAddVerticalSpaceAbove");
     enableWithEnabledCheckbox("cbAddHorizontalSpace", "spAddHorizontalSpaceRight");
@@ -757,6 +759,8 @@ void SettingsDialog::save() {
             std::max(0, gtk_combo_box_get_active(GTK_COMBO_BOX(builder.get("comboAutosaveMode"))))));
     settings->setAutosaveDelay(
             gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(builder.get("spAutosaveDelay"))));
+    settings->setAutosaveOnChangeDelayMs(static_cast<int>(std::lround(
+            gtk_spin_button_get_value(GTK_SPIN_BUTTON(builder.get("spAutosaveOnChange"))) * 1000.0)));
     settings->setAddVerticalSpace(getCheckbox("cbAddVerticalSpace"));
     settings->setAddHorizontalSpace(getCheckbox("cbAddHorizontalSpace"));
     settings->setUnlimitedScrolling(getCheckbox("cbUnlimitedScrolling"));

@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include <atomic>    // for atomic
 #include <cstddef>   // for size_t
 #include <memory>    // for unique_ptr
 #include <optional>  // for optional
@@ -71,6 +72,15 @@ class XojFont;
 class XojPdfRectangle;
 class Callback;
 class ActionDatabase;
+
+/**
+ * Shared lifetime token between Control and its AutosaveJobs. AutosaveJob::afterRun() is
+ * dispatched as a main-loop idle and can land after Control was destroyed; the job checks this
+ * token before touching Control again.
+ */
+struct AutosaveLifetime {
+    bool alive = true;
+};
 
 class Control:
         public ToolListener,
@@ -262,6 +272,22 @@ public:
 
     void enableAutosave(bool enable);
 
+    /// ON_CHANGE entry point: called after every undo-stack change. Writes at once when the
+    /// throttle window has elapsed, otherwise arms a timer for the remainder of the window.
+    void scheduleOnChangeAutosave();
+
+    /// Called on the UI thread by AutosaveJob::afterRun once a write finished (success or not),
+    /// releases the in-flight slot and saves again if changes arrived during the write.
+    void onAutosaveJobFinished();
+
+    /// Lifetime token for AutosaveJob completion callbacks (see AutosaveLifetime).
+    std::weak_ptr<AutosaveLifetime> getAutosaveLifetime() const;
+
+    /// False while an EditSelection holds elements: they are detached from their layer from the
+    /// moment the selection is created until it is cleared, so a snapshot taken now would drop
+    /// them. Read from the scheduler thread, hence the atomic flag.
+    bool isAutosaveSnapshotSafe() const;
+
     void clearSelectionEndText();
 
     void selectAllOnPage();
@@ -387,6 +413,10 @@ protected:
 
     static bool checkChangedDocument(Control* control);
     static bool autosaveCallback(Control* control);
+    static gboolean onAutosaveOnChangeTimeout(gpointer data);
+    static gboolean onAutosaveOnChangeIdle(gpointer data);
+    void flushOnChangeAutosave();
+    void cancelOnChangeAutosaveTimer();
 
     /**
      * Load metadata later, md will be deleted
@@ -534,6 +564,27 @@ private:
      */
     guint autosaveTimeout = 0;
     fs::path lastAutosaveFilename;
+
+    /**
+     * One-shot timer for the ON_CHANGE write throttle (0 when not armed)
+     */
+    guint autosaveOnChangeTimeout = 0;
+
+    /**
+     * Idle source that actually queues the write once the current UI operation (e.g. a selection
+     * action) has finished, so the snapshot never sees a half-applied edit.
+     */
+    guint autosaveOnChangeIdle = 0;
+
+    /**
+     * Outlives this Control as long as an AutosaveJob holds a weak reference to it.
+     */
+    std::shared_ptr<AutosaveLifetime> autosaveLifetime = std::make_shared<AutosaveLifetime>();
+
+    /**
+     * True while an EditSelection exists (its elements are detached from the page meanwhile).
+     */
+    std::atomic<bool> autosaveSelectionActive{false};
 
     XournalScheduler* scheduler;
 

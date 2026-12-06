@@ -3,6 +3,43 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-06 — **A4:「更改时」立即保存(事件驱动 + 0.3 s 节流)**
+
+- 起因:用户要求「一更改就保存,或理解为间隔很短的自动保存」。A3 的 ON_CHANGE 是
+  2 s poll + 2 s 节流,实测一次改动要等 2–4 s 才落盘。
+- 实现:
+  - ON_CHANGE 不再由 poll 决定:`undoRedoChanged()` 直接调用
+    `Control::scheduleOnChangeAutosave()`;距上次写 ≥ 间隔则立即落盘,否则用
+    `g_timeout_add` 精确等到间隔边界;连续改动最多每间隔写一次;
+  - 实际入队改由 `g_idle_add` 延迟一轮主循环,避免在 selection action 内部
+    (元素已从 page 摘下)取快照导致丢元素;此坑已用回归验证;
+  - 额外的选区守卫:`setClipboardHandlerSelection()` 维护 `std::atomic<bool>`,job 开头
+    发现选区仍在就 `skip reason=selection-active`,清选区后再补写 —— 不为落盘强行取消用户选区;
+  - 新增 `autosaveOnChangeDelayMs`(50..10000,默认 300;Preferences 0.1–10.0 秒);
+  - `AutosaveJob::afterRun()` 成功也回调,经 `AutosaveLifetime` 弱引用释放 in-flight
+    槽并补写期间新增的改动;
+  - 新纯函数 `Settings::autosaveOnChangeShouldWrite()`,selftest 矩阵改为断言新规则;
+  - poll:ON_CHANGE 恢复 5 s(仅页刷新),AFTER_DELAY 保持 1 s。
+- 实测(隔离 XDG_CONFIG_HOME,真实 selection + heading action):
+
+  | 场景 | writes |
+  |---|---:|
+  | 1 次改动 | **1**,约 2 ms 后落盘 |
+  | 40 次改动 / 100 ms | **17**(≈每 300 ms) |
+  | 30 次改动 / 300 ms | **30**(每次改动) |
+  | 保持选区 1.5 s 再取消 | 0 → 清选区后 1 |
+  | A3 旧版 30 次 / 300 ms | 3(2 s 节流) |
+
+- 回归:落盘后 5 页/元素完整;selection 改字号后文件仍含该 `<text>`;`.bak` 仍为上一代;
+  优雅关闭 exit 0;`all` selftest **26/26 PASS**(含更新后的 `autosave-mode-matrix`)。
+- 证据:`build/evidence/A4-preferences-on-change.png`、
+  `build/evidence/A4-preferences-after-delay.png`、`build/evidence/A4-on-change-single.log`、
+  `A4-on-change-40x100ms.log`、`A4-on-change-30x300ms.log`、`A4-on-change-selection-held.log`、
+  `A4-selftest.log`。测试 hook:`XOPP_A3_HOLD_SELECTION_MS`(保持选区 N ms)。
+- 安装:Program Files 已更新(`C:\Program Files\Xournal++ Notebook\bin\xournalpp.exe`,
+  138,097,402 B,2026-12-06 14:36;glade 同步替换;用户已自行关闭两个实例)。
+
+---
 ## 2026-12-06 — **P17:行尾计数移除、箭头右置、点击反馈**
 
 - 去掉笔记本/分区行右侧的数字:它只统计根目录 .xopp,容易误解;页面的“分区 · N 页”元信息保留。
@@ -733,7 +770,9 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 
 ## A 线(与侧栏无关,可并行/独立分支)
 
-- [ ] A1:**真自动保存** —— 就地原子覆盖原文件,不再生成 `.autosave.xopp` 副文件。
-      见 `09-autosave.md`。⚠️ 先读 §3:`deleteLastAutosaveFile()` 会无条件删文件,
+- [x] A1:**真自动保存** —— 就地原子覆盖原文件,不再生成 `.autosave.xopp` 副文件。
+      见 `09-autosave.md`。⚠️ `deleteLastAutosaveFile()` 会无条件删文件,
       就地模式下**绝不能**调用 `setLastAutosaveFile(doc->getFilepath())`。
-- [ ] A2:空闲防抖(编辑停止后 3 秒保存),替换现在的分钟级定时器
+- [x] A3:VS Code 风格四模式(off / on change / after delay / on window change)。
+- [x] A4:「更改时」事件驱动即时保存 + 0.1–10 s 可调节流(默认 0.3 s)。
+- [-] A2:空闲防抖(编辑停止后 3 秒保存)—— 已被 A4 + `AFTER_DELAY` 覆盖,不做。
