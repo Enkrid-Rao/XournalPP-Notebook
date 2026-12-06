@@ -307,6 +307,42 @@ auto chooseNotebookDirectory(GtkWindow* parent, fs::path* out) -> bool {
     return accepted;
 }
 
+auto chooseSectionDirectory(GtkWindow* parent, const fs::path& notebook, fs::path* out) -> bool {
+    if (!out) {
+        return false;
+    }
+
+    GtkFileChooserNative* native = gtk_file_chooser_native_new(
+            _("Add section"), parent, GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER, _("Add"), _("Cancel"));
+    gtk_native_dialog_set_modal(GTK_NATIVE_DIALOG(native), true);
+    if (!notebook.empty()) {
+        GFile* currentFolder = g_file_new_for_path(pathToUtf8(notebook).c_str());
+        gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(native), currentFolder, nullptr);
+        g_object_unref(currentFolder);
+    }
+
+    bool accepted = false;
+    if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(native)) == GTK_RESPONSE_ACCEPT) {
+        gchar* filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(native));
+        if (filename) {
+            const fs::path chosen = pathFromUtf8(filename);
+            g_free(filename);
+            std::error_code ec;
+            if (fs::is_directory(chosen, ec)) {
+                fs::path absolute = fs::absolute(chosen, ec);
+                if (ec || absolute.empty()) {
+                    absolute = chosen;
+                }
+                *out = absolute.lexically_normal();
+                accepted = true;
+            }
+        }
+    }
+
+    g_object_unref(native);
+    return accepted;
+}
+
 auto askSectionName(GtkWindow* parent, const std::string& notebookName, std::string* out) -> bool {
     if (!out) {
         return false;
@@ -453,6 +489,25 @@ auto confirmRemoveNotebook(GtkWindow* parent, const fs::path& path) -> bool {
     GtkWidget* dialog = gtk_message_dialog_new(
             parent, static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
             GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", _("Remove this notebook from the sidebar?"));
+    gtk_window_set_modal(GTK_WINDOW(dialog), true);
+
+    const std::string secondary =
+            pathToUtf8(path) + "\n\n" + _("The directory and its files are not deleted.");
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", secondary.c_str());
+
+    gtk_dialog_add_button(GTK_DIALOG(dialog), _("Cancel"), GTK_RESPONSE_CANCEL);
+    gtk_dialog_add_button(GTK_DIALOG(dialog), _("Remove"), GTK_RESPONSE_OK);
+    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
+
+    const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
+    return response == GTK_RESPONSE_OK;
+}
+
+auto confirmRemoveSection(GtkWindow* parent, const fs::path& path) -> bool {
+    GtkWidget* dialog = gtk_message_dialog_new(
+            parent, static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
+            GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", _("Remove this section from the notebook?"));
     gtk_window_set_modal(GTK_WINDOW(dialog), true);
 
     const std::string secondary =

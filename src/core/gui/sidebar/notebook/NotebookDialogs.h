@@ -26,6 +26,9 @@ struct NewPageRequest {
 /// Folder chooser (SELECT_FOLDER). Returns true and an absolute path when accepted.
 auto chooseNotebookDirectory(GtkWindow* parent, fs::path* out) -> bool;
 
+/// Folder chooser for an existing section directory, starting inside the notebook.
+auto chooseSectionDirectory(GtkWindow* parent, const fs::path& notebook, fs::path* out) -> bool;
+
 /// Name dialog for a new section. Validates with NotebookFs::validateName.
 auto askSectionName(GtkWindow* parent, const std::string& notebookName, std::string* out) -> bool;
 
@@ -34,6 +37,9 @@ auto askNewPage(GtkWindow* parent, const fs::path& folder, NewPageRequest* out) 
 
 /// "Remove from list" confirmation; explicitly states that no file is deleted.
 auto confirmRemoveNotebook(GtkWindow* parent, const fs::path& path) -> bool;
+
+/// "Remove section from notebook" confirmation; only the record is removed.
+auto confirmRemoveSection(GtkWindow* parent, const fs::path& path) -> bool;
 
 /// Wallet for filesystem/dialog errors.
 void showError(GtkWindow* parent, const std::string& title, const std::string& message);

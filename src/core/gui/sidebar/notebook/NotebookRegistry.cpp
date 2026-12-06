@@ -31,6 +31,7 @@ constexpr const char* kFileComment =
         " Notebook directories shown in the sidebar. Removing a line only forgets the directory.";
 
 constexpr const char* kNotebooksGroup = "notebooks";
+constexpr const char* kSectionsGroup = "sections";
 constexpr const char* kMetaGroup = "meta";
 constexpr const char* kMigratedKey = "migrated";
 
@@ -54,6 +55,16 @@ auto absoluteUtf8(const fs::path& path) -> std::string {
         absolute = path;
     }
     return std::string(char_cast(stripTrailingSeparator(absolute.lexically_normal()).u8string()));
+}
+
+auto isPathInside(const fs::path& child, const fs::path& parent) -> bool {
+    std::error_code ec;
+    const fs::path relative = fs::relative(child, parent, ec);
+    if (ec || relative.empty()) {
+        return false;
+    }
+    const std::string text = relative.generic_string();
+    return text != ".." && text.rfind("../", 0) != 0;
 }
 
 auto fileNameUtf8(const fs::path& path) -> std::string {
@@ -90,6 +101,7 @@ NotebookRegistry::~NotebookRegistry() = default;
 
 auto NotebookRegistry::load() -> bool {
     this->items.clear();
+    this->sectionEntries.clear();
     this->migrationDone = false;
 
     const std::string configUtf8 = pathUtf8(this->configFile);
@@ -154,6 +166,65 @@ auto NotebookRegistry::load() -> bool {
         }
     }
 
+    if (g_key_file_has_group(keyFile, kSectionsGroup)) {
+        gsize keyCount = 0;
+        GError* keysError = nullptr;
+        gchar** keys = g_key_file_get_keys(keyFile, kSectionsGroup, &keyCount, &keysError);
+        if (!keys) {
+            if (keysError) {
+                g_message("XOPP-REGISTRY: cannot read [%s] in \"%s\" (%s)", kSectionsGroup, configUtf8.c_str(),
+                          keysError->message);
+                g_error_free(keysError);
+            }
+        } else {
+            std::set<std::string> seenSections;
+            for (gsize i = 0; i < keyCount; ++i) {
+                const std::string storedSection = NotebookColors::unescapeKey(keys[i]);
+                gchar* notebookValue = g_key_file_get_string(keyFile, kSectionsGroup, keys[i], nullptr);
+                if (storedSection.empty() || !notebookValue) {
+                    g_free(notebookValue);
+                    continue;
+                }
+                const std::string notebookKey = notebookValue;
+                g_free(notebookValue);
+
+                auto notebookIt = std::find_if(this->items.begin(), this->items.end(), [&](const Entry& entry) {
+                    return normalizeKey(entry.path) == notebookKey;
+                });
+                if (notebookIt == this->items.end()) {
+                    g_message("XOPP-REGISTRY: section \"%s\" belongs to unknown notebook \"%s\"",
+                              storedSection.c_str(), notebookKey.c_str());
+                    continue;
+                }
+                fs::path section;
+                try {
+                    section = stripTrailingSeparator(fs::path(xoj::util::utf8(storedSection)).lexically_normal());
+                } catch (const std::exception& e) {
+                    g_message("XOPP-REGISTRY: skipping invalid section \"%s\" (%s)", storedSection.c_str(), e.what());
+                    continue;
+                }
+                if (section.empty() || !section.is_absolute() || !contains(section)) {
+                    // contains(section) is here false for a notebook itself; sections must be distinct.
+                    if (section.empty() || !section.is_absolute()) {
+                        continue;
+                    }
+                }
+                if (!isPathInside(section, notebookIt->path) || normalizeKey(section) == normalizeKey(notebookIt->path)) {
+                    g_message("XOPP-REGISTRY: skipping section outside notebook \"%s\"",
+                              absoluteUtf8(section).c_str());
+                    continue;
+                }
+                const std::string key = normalizeKey(section);
+                if (!seenSections.insert(key).second) {
+                    g_message("XOPP-REGISTRY: ignoring duplicate section \"%s\"", absoluteUtf8(section).c_str());
+                    continue;
+                }
+                this->sectionEntries.push_back(SectionEntry{std::move(section), notebookIt->path, false});
+            }
+            g_strfreev(keys);
+        }
+    }
+
     this->refreshMissing();
     this->sortEntries();
     g_key_file_unref(keyFile);
@@ -162,8 +233,8 @@ auto NotebookRegistry::load() -> bool {
     for (const Entry& entry: this->items) {
         missingCount += entry.missing ? 1U : 0U;
     }
-    g_message("XOPP-REGISTRY: load \"%s\" entries=%zu missing=%zu migrated=%d", configUtf8.c_str(),
-              this->items.size(), missingCount, this->migrationDone ? 1 : 0);
+    g_message("XOPP-REGISTRY: load \"%s\" entries=%zu sections=%zu missing=%zu migrated=%d", configUtf8.c_str(),
+              this->items.size(), this->sectionEntries.size(), missingCount, this->migrationDone ? 1 : 0);
     return true;
 }
 
@@ -177,6 +248,10 @@ auto NotebookRegistry::save() const -> bool {
     }
     if (this->items.empty()) {
         ensureGroupExists(keyFile, kNotebooksGroup);
+    }
+    for (const SectionEntry& section: this->sectionEntries) {
+        const std::string storageKey = NotebookColors::escapeKey(absoluteUtf8(section.path));
+        g_key_file_set_string(keyFile, kSectionsGroup, storageKey.c_str(), normalizeKey(section.notebook).c_str());
     }
     g_key_file_set_comment(keyFile, nullptr, nullptr, kFileComment, nullptr);
     // "1"/"0" instead of g_key_file_set_boolean(): the documented format is "migrated=1".
@@ -242,6 +317,10 @@ void NotebookRegistry::refreshMissing() {
         std::error_code ec;
         entry.missing = !fs::is_directory(entry.path, ec);
     }
+    for (SectionEntry& section: this->sectionEntries) {
+        std::error_code ec;
+        section.missing = !fs::is_directory(section.path, ec);
+    }
 }
 
 auto NotebookRegistry::entries() const -> const std::vector<Entry>& { return this->items; }
@@ -285,8 +364,62 @@ auto NotebookRegistry::contains(const fs::path& path) const -> bool {
                        [&key](const Entry& entry) { return normalizeKey(entry.path) == key; });
 }
 
+auto NotebookRegistry::sections() const -> const std::vector<SectionEntry>& { return this->sectionEntries; }
+
+auto NotebookRegistry::sectionsFor(const fs::path& notebook) const -> std::vector<SectionEntry> {
+    std::vector<SectionEntry> result;
+    const std::string key = normalizeKey(notebook);
+    for (const SectionEntry& section: this->sectionEntries) {
+        if (normalizeKey(section.notebook) == key) {
+            result.push_back(section);
+        }
+    }
+    std::sort(result.begin(), result.end(), [](const SectionEntry& a, const SectionEntry& b) {
+        return g_utf8_collate(fileNameUtf8(a.path).c_str(), fileNameUtf8(b.path).c_str()) < 0;
+    });
+    return result;
+}
+
+auto NotebookRegistry::addSection(const fs::path& notebook, const fs::path& section) -> AddResult {
+    if (notebook.empty() || section.empty() || !this->contains(notebook)) {
+        return AddResult::Invalid;
+    }
+    const fs::path notebookPath = makeAbsolute(notebook);
+    const fs::path sectionPath = makeAbsolute(section);
+    std::error_code ec;
+    if (!fs::is_directory(notebookPath, ec) || !fs::is_directory(sectionPath, ec)) {
+        return AddResult::Invalid;
+    }
+    if (!isPathInside(sectionPath, notebookPath) || normalizeKey(sectionPath) == normalizeKey(notebookPath)) {
+        return AddResult::Invalid;
+    }
+    if (this->containsSection(sectionPath)) {
+        return AddResult::AlreadyPresent;
+    }
+    this->sectionEntries.push_back(SectionEntry{sectionPath, notebookPath, false});
+    return AddResult::Added;
+}
+
+auto NotebookRegistry::removeSection(const fs::path& section) -> bool {
+    const std::string key = normalizeKey(section);
+    const auto it = std::find_if(this->sectionEntries.begin(), this->sectionEntries.end(),
+                                 [&key](const SectionEntry& entry) { return normalizeKey(entry.path) == key; });
+    if (it == this->sectionEntries.end()) {
+        return false;
+    }
+    this->sectionEntries.erase(it);
+    return true;
+}
+
+auto NotebookRegistry::containsSection(const fs::path& section) const -> bool {
+    const std::string key = normalizeKey(section);
+    return std::any_of(this->sectionEntries.begin(), this->sectionEntries.end(),
+                       [&key](const SectionEntry& entry) { return normalizeKey(entry.path) == key; });
+}
+
 void NotebookRegistry::clear() {
     this->items.clear();
+    this->sectionEntries.clear();
     this->migrationDone = false;
 }
 

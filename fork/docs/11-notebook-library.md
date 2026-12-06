@@ -21,7 +21,7 @@ Verified on the local build:
 | Check | Result |
 |---|---|
 | `XOPP_NOTEBOOK_SELFTEST=all` | 26 / 26 PASS (notebook tree, search, outline, autosave, selection) |
-| `XOPP_NOTEBOOK_SELFTEST=registry` | 13 / 13 PASS (add/dedupe/save/reload/missing/remove/migration flag) |
+| `XOPP_NOTEBOOK_SELFTEST=registry` | 19 / 19 PASS (notebooks, sections, reload, remove/missing) |
 | `XOPP_NOTEBOOK_SELFTEST=create` | 9 / 9 PASS (section, blank page XML, duplicate, copy collision, validation) |
 | `XOPP_NOTEBOOK_SELFTEST=click` | 1 / 1 PASS (synthetic click on a folder header toggles it) |
 | `XOPP_NOTEBOOK_SELFTEST=dock` | 5 / 5 PASS (Ctrl+B/F12/width, unchanged) |
@@ -238,3 +238,60 @@ New files are picked up by the existing CMake GLOB after `fork/scripts/configure
 `XOPP_INSTALL_PREFIX` overrides the target. `fork/scripts/run.sh` runs
 `C:\Program Files\Xournal++ Notebook\bin\xournalpp.exe` (fallback: legacy `install/`, then build).
 No tag, release or installer is produced.
+
+## 9. P11 (2026-12-06) — manual sections, larger UI, better menus
+
+### Sections are curated, not scanned
+
+- P10 scanned every subdirectory of a notebook as a section. P11 records sections explicitly in
+  `notebooks.ini`:
+  ```ini
+  [sections]
+  <escaped absolute section path>=<normalized notebook key>
+  ```
+  The value is `NotebookRegistry::normalizeKey(notebook)` (forward slashes), not a native backslash
+  path, so GKeyFile values stay simple.
+- Only recorded sections are shown; other subdirectories are invisible. Missing sections are kept
+  in the file but skipped in the tree.
+- Notebook context menu: **Expand/Collapse notebook**, **New section folder…** (creates a directory
+  inside the notebook and records it), **Add existing section…** (folder chooser, must be inside the
+  notebook), New page…, Open first page, colours, **Remove from list…**.
+- Section context menu: Expand/Collapse section, New page…, Open first page, colours,
+  **Remove section…** (record only; files are never deleted).
+- The old one-shot migration that auto-added the document directory's subdirectories as notebooks is
+  removed. An empty library stays empty until `+` is used.
+
+### Larger type / icons
+
+| Element | P10 | P11 |
+|---|---|---|
+| header / title | 40 px / 13 px | 44 px / 15 px |
+| search | 32 px | 36 px / 14 px |
+| folder row | 36 px | 40 px |
+| page row | 36 px | 44 px |
+| heading row | 32 px | 36 px |
+| icon slot | 24 px | 28 px |
+| folder/page icon | 16 px | 18 px |
+| H1/H2/H3 glyph | 18 px | 20 px |
+| title / meta | 13 / 11 | 14 / 12 |
+| footer | 36 px | 40 px |
+| selected strip | 2 × 24 px | 2 × 30 px |
+
+### Context menus
+
+Plain labels were replaced with icon + label items (18 px icons), grouped with separators:
+
+- notebook: Expand/Collapse, New section folder…, Add existing section…, New page…, Open first page,
+  Change color…, Reset to automatic, Remove from list…;
+- section: Expand/Collapse, New page…, Open first page, colours, Remove section…;
+- page: Open, New page in this folder….
+
+Dynamic labels reflect the current expanded state; “Open first page” is insensitive when the folder
+has no `.xopp`. A new Fluent `xopp-nb-color-symbolic` icon is used for colour actions (15 icons total).
+
+### Verification
+
+- `all` 26/26, `registry` 19/19 (notebooks + sections), `create` 9/9, `dock` 5/5, `click` 1/1.
+- Manual tree test: `NoteA` with on-disk `SecA` and `SecB` shows **only SecA** after recording it;
+  SecB is not auto-detected.
+- Real mouse clicks: notebook expand/collapse, section expand, page open, outline.

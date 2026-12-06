@@ -139,9 +139,10 @@ private:
     void openNotebookChooser();
     void openFirstPageFor(const fs::path& folder);
     void newSectionFor(const fs::path& notebook);
+    void addExistingSectionFor(const fs::path& notebook);
+    void removeSectionFor(const fs::path& section);
     void newPageFor(const fs::path& folder);
     void removeNotebookFromList(const fs::path& notebook);
-    void migrateRegistryIfNeeded();
     void scrollToRow(GtkWidget* row);
 
     FolderRow createFolderRow(const fs::path& dir, const fs::path& notebookRoot, int level, ColorU8 color,
@@ -171,7 +172,10 @@ private:
     static void onHeaderOpenClicked(GtkButton* button, SidebarNotebook* self);
     static void onChangeColorActivated(GtkMenuItem* item, SidebarNotebook* self);
     static void onResetColorActivated(GtkMenuItem* item, SidebarNotebook* self);
+    static void onToggleFolderActivated(GtkMenuItem* item, SidebarNotebook* self);
     static void onNewSectionActivated(GtkMenuItem* item, SidebarNotebook* self);
+    static void onAddSectionActivated(GtkMenuItem* item, SidebarNotebook* self);
+    static void onRemoveSectionActivated(GtkMenuItem* item, SidebarNotebook* self);
     static void onNewPageActivated(GtkMenuItem* item, SidebarNotebook* self);
     static void onOpenFirstPageActivated(GtkMenuItem* item, SidebarNotebook* self);
     static void onRemoveNotebookActivated(GtkMenuItem* item, SidebarNotebook* self);

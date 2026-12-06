@@ -27,6 +27,12 @@ public:
         bool missing = false;///< path does not exist or is not a directory
     };
 
+    struct SectionEntry {
+        fs::path path;      ///< absolute section directory
+        fs::path notebook;  ///< owning recorded notebook (absolute)
+        bool missing = false;
+    };
+
     explicit NotebookRegistry(fs::path configFile);
     ~NotebookRegistry();
 
@@ -50,6 +56,15 @@ public:
     auto remove(const fs::path& path) -> bool;
     auto contains(const fs::path& path) const -> bool;
 
+    /// Recorded sections (only directories explicitly added by the user).
+    auto sections() const -> const std::vector<SectionEntry>&;
+    /// Sections of one notebook, sorted by display name.
+    auto sectionsFor(const fs::path& notebook) const -> std::vector<SectionEntry>;
+    /** Adds a section directory that must be inside a recorded notebook. Does not save. */
+    auto addSection(const fs::path& notebook, const fs::path& section) -> AddResult;
+    auto removeSection(const fs::path& section) -> bool;
+    auto containsSection(const fs::path& section) const -> bool;
+
     void clear();
 
     auto configFilePath() const -> const fs::path&;
@@ -65,5 +80,6 @@ private:
 
     fs::path configFile;
     std::vector<Entry> items;
+    std::vector<SectionEntry> sectionEntries;
     bool migrationDone = false;
 };

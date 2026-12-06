@@ -196,54 +196,54 @@ auto buildThemeCss(bool dark) -> std::string {
 
     std::string css;
     css += ".lw-notebook { background-color: transparent; }\n";
-    css += ".lw-notebook .lw-header { min-height: 40px; padding: 0 4px 0 8px; }\n";
-    css += ".lw-notebook .lw-header .lw-title { font-size: 13px; font-weight: 600; color: " + std::string(fg) + "; }\n";
-    css += ".lw-notebook .lw-header button, .lw-notebook .lw-footer button { min-width: 24px; min-height: 24px; "
+    css += ".lw-notebook .lw-header { min-height: 44px; padding: 0 4px 0 10px; }\n";
+    css += ".lw-notebook .lw-header .lw-title { font-size: 15px; font-weight: 600; color: " + std::string(fg) + "; }\n";
+    css += ".lw-notebook .lw-header button, .lw-notebook .lw-footer button { min-width: 26px; min-height: 26px; "
            "padding: 0; margin: 0; border-width: 0; background-color: transparent; border-radius: 6px; }\n";
     css += ".lw-notebook .lw-header button:hover, .lw-notebook .lw-footer button:hover { background-color: " +
            std::string(hover) + "; }\n";
-    css += ".lw-notebook .lw-hint { font-size: 12px; color: " + std::string(muted) + "; padding: 12px; }\n";
-    css += ".lw-notebook .lw-search { min-height: 32px; margin: 0 8px 8px 8px; border: 1px solid " +
+    css += ".lw-notebook .lw-hint { font-size: 13px; color: " + std::string(muted) + "; padding: 12px; }\n";
+    css += ".lw-notebook .lw-search { min-height: 36px; font-size: 14px; margin: 0 8px 8px 8px; border: 1px solid " +
            std::string(searchBorder) + "; border-radius: 8px; background-color: " + std::string(searchBg) +
            "; padding: 0 8px; }\n";
     css += ".lw-notebook .lw-search entry { background-color: transparent; border-width: 0; box-shadow: none; "
            "color: " + std::string(fg) + "; }\n";
-    css += ".lw-notebook .lw-search-results { font-size: 11px; color: " + std::string(faint) +
+    css += ".lw-notebook .lw-search-results { font-size: 12px; color: " + std::string(faint) +
            "; margin: 0 8px 4px 8px; }\n";
     css += ".lw-notebook scrolledwindow { border-width: 0; }\n";
     css += ".lw-notebook list { background-color: transparent; }\n";
     css += ".lw-notebook .lw-tree { margin: 0 8px 8px 8px; }\n";
-    css += ".lw-notebook .lw-footer { min-height: 36px; padding: 0 8px; }\n";
-    css += ".lw-notebook .lw-meta { font-size: 11px; color: " + std::string(muted) + "; }\n";
-    css += ".lw-notebook .lw-count { font-size: 11px; color: " + std::string(faint) + "; }\n";
+    css += ".lw-notebook .lw-footer { min-height: 40px; padding: 0 8px; }\n";
+    css += ".lw-notebook .lw-meta { font-size: 12px; color: " + std::string(muted) + "; }\n";
+    css += ".lw-notebook .lw-count { font-size: 12px; color: " + std::string(faint) + "; }\n";
     css += ".lw-notebook .lw-row { background-color: transparent; margin: 0; padding: 0; border-width: 0; }\n";
     css += ".lw-notebook list > row { margin: 0; padding: 0; border-width: 0; }\n";
     css += ".lw-notebook .lw-child-list { margin: 0; padding: 0; }\n";
     css += ".lw-notebook .lw-row-children { margin: 0; padding: 0; }\n";
-    css += ".lw-notebook .lw-row-header { min-height: 36px; padding: 0 8px 0 0; border-radius: 8px; "
+    css += ".lw-notebook .lw-row-header { min-height: 40px; padding: 0 8px 0 0; border-radius: 8px; "
            "background-color: transparent; transition: background-color 120ms ease-out; }\n";
-    css += ".lw-notebook .lw-kind-page .lw-row-header { min-height: 36px; }\n";
-    css += ".lw-notebook .lw-kind-heading .lw-row-header { min-height: 32px; }\n";
+    css += ".lw-notebook .lw-kind-page .lw-row-header { min-height: 44px; }\n";
+    css += ".lw-notebook .lw-kind-heading .lw-row-header { min-height: 36px; }\n";
     css += ".lw-notebook .lw-row-header:hover { background-color: " + std::string(hover) + "; }\n";
     css += ".lw-notebook row:selected { background-color: transparent; }\n";
     css += ".lw-notebook .lw-guide { min-width: 1px; background-color: " + std::string(guide) + "; }\n";
-    css += ".lw-notebook .lw-tile { border-radius: 6px; }\n";
+    css += ".lw-notebook .lw-tile { border-radius: 8px; }\n";
     css += ".lw-notebook .lw-page-glyph { color: " + std::string(icon) + "; opacity: 1.0; }\n";
     css += ".lw-notebook .lw-kind-heading .lw-row-icon { color: " + std::string(icon) + "; }\n";
     css += ".lw-notebook .lw-chevron { color: " + std::string(faint) + "; }\n";
     css += ".lw-notebook .lw-heading-chevron { min-width: 16px; min-height: 16px; padding: 0; margin: 0; "
            "border-width: 0; background-color: transparent; }\n";
-    css += ".lw-notebook .lw-label { font-size: 13px; color: " + std::string(fg) + "; }\n";
+    css += ".lw-notebook .lw-label { font-size: 14px; color: " + std::string(fg) + "; }\n";
     css += ".lw-notebook .lw-label-folder { font-weight: 600; }\n";
     css += ".lw-notebook .lw-label-page { font-weight: 600; }\n";
-    css += ".lw-notebook .lw-label-h1 { font-weight: 700; color: " + std::string(fg) + "; }\n";
-    css += ".lw-notebook .lw-label-h2 { font-weight: 600; color: " + std::string(fgH2) + "; }\n";
-    css += ".lw-notebook .lw-label-h3 { font-weight: 500; color: " + std::string(fgH3) + "; }\n";
-    css += ".lw-notebook .lw-section-label { font-size: 11px; font-weight: 600; "
+    css += ".lw-notebook .lw-label-h1 { font-size: 14px; font-weight: 700; color: " + std::string(fg) + "; }\n";
+    css += ".lw-notebook .lw-label-h2 { font-size: 13px; font-weight: 600; color: " + std::string(fgH2) + "; }\n";
+    css += ".lw-notebook .lw-label-h3 { font-size: 12px; font-weight: 500; color: " + std::string(fgH3) + "; }\n";
+    css += ".lw-notebook .lw-section-label { font-size: 12px; font-weight: 600; "
            "letter-spacing: 0.06em; color: " + std::string(faint) + "; padding: 12px 8px 4px 8px; }\n";
     css += ".lw-notebook .lw-heading-section { margin: 12px 8px 8px 8px; border-top: 1px solid " + std::string(line) +
            "; }\n";
-    css += ".lw-notebook .lw-empty-heading { font-size: 11px; color: " + std::string(muted) +
+    css += ".lw-notebook .lw-empty-heading { font-size: 12px; color: " + std::string(muted) +
            "; padding: 4px 8px 8px 8px; }\n";
     css += ".lw-notebook .lw-heading-list { margin-top: 0; }\n";
     css += ".lw-notebook .lw-force-hover { background-color: " + std::string(hover) + "; }\n";
@@ -275,7 +275,6 @@ SidebarNotebook::SidebarNotebook(Control* control):
 
     this->initUi();
     this->loadExpansionState();
-    this->migrateRegistryIfNeeded();
     registerListener(control);
     this->rebuild();
 
@@ -340,8 +339,8 @@ void SidebarNotebook::initUi() {
     gtk_widget_add_css_class(this->header, "lw-header");
 
     this->headerIcon = gtk_image_new_from_icon_name("xopp-nb-notebook-symbolic", GTK_ICON_SIZE_MENU);
-    gtk_image_set_pixel_size(GTK_IMAGE(this->headerIcon), 16);
-    gtk_widget_set_size_request(this->headerIcon, 16, 16);
+    gtk_image_set_pixel_size(GTK_IMAGE(this->headerIcon), 18);
+    gtk_widget_set_size_request(this->headerIcon, 18, 18);
     gtk_widget_set_valign(this->headerIcon, GTK_ALIGN_CENTER);
     gtk_widget_set_halign(this->headerIcon, GTK_ALIGN_CENTER);
 
@@ -356,7 +355,7 @@ void SidebarNotebook::initUi() {
     gtk_button_set_relief(GTK_BUTTON(this->headerOpenButton), GTK_RELIEF_NONE);
     gtk_widget_set_valign(this->headerOpenButton, GTK_ALIGN_CENTER);
     GtkWidget* openImage = gtk_image_new_from_icon_name("xopp-nb-add-symbolic", GTK_ICON_SIZE_MENU);
-    gtk_image_set_pixel_size(GTK_IMAGE(openImage), 16);
+    gtk_image_set_pixel_size(GTK_IMAGE(openImage), 18);
     gtk_container_add(GTK_CONTAINER(this->headerOpenButton), openImage);
     gtk_widget_set_tooltip_text(this->headerOpenButton, _("Open notebook…"));
     g_signal_connect(this->headerOpenButton, "clicked", G_CALLBACK(&SidebarNotebook::onHeaderOpenClicked), this);
@@ -365,7 +364,7 @@ void SidebarNotebook::initUi() {
     gtk_button_set_relief(GTK_BUTTON(this->headerCollapseButton), GTK_RELIEF_NONE);
     gtk_widget_set_valign(this->headerCollapseButton, GTK_ALIGN_CENTER);
     GtkWidget* collapseImage = gtk_image_new_from_icon_name("xopp-nb-chevron-up-symbolic", GTK_ICON_SIZE_MENU);
-    gtk_image_set_pixel_size(GTK_IMAGE(collapseImage), 16);
+    gtk_image_set_pixel_size(GTK_IMAGE(collapseImage), 18);
     gtk_container_add(GTK_CONTAINER(this->headerCollapseButton), collapseImage);
     gtk_widget_set_tooltip_text(this->headerCollapseButton, _("Collapse notebook tree"));
     g_signal_connect(this->headerCollapseButton, "clicked", G_CALLBACK(&SidebarNotebook::onHeaderCollapseClicked),
@@ -375,7 +374,7 @@ void SidebarNotebook::initUi() {
     gtk_button_set_relief(GTK_BUTTON(this->headerCloseButton), GTK_RELIEF_NONE);
     gtk_widget_set_valign(this->headerCloseButton, GTK_ALIGN_CENTER);
     GtkWidget* closeImage = gtk_image_new_from_icon_name("xopp-nb-close-symbolic", GTK_ICON_SIZE_MENU);
-    gtk_image_set_pixel_size(GTK_IMAGE(closeImage), 16);
+    gtk_image_set_pixel_size(GTK_IMAGE(closeImage), 18);
     gtk_container_add(GTK_CONTAINER(this->headerCloseButton), closeImage);
     gtk_widget_set_tooltip_text(this->headerCloseButton, _("Hide notebook dock (Ctrl+B)"));
     g_signal_connect(this->headerCloseButton, "clicked", G_CALLBACK(&SidebarNotebook::onDockCloseClicked), this);
@@ -476,7 +475,7 @@ void SidebarNotebook::initUi() {
     gtk_button_set_relief(GTK_BUTTON(refreshButton), GTK_RELIEF_NONE);
     gtk_widget_set_valign(refreshButton, GTK_ALIGN_CENTER);
     GtkWidget* refreshImage = gtk_image_new_from_icon_name("xopp-nb-refresh-symbolic", GTK_ICON_SIZE_BUTTON);
-    gtk_image_set_pixel_size(GTK_IMAGE(refreshImage), 16);
+    gtk_image_set_pixel_size(GTK_IMAGE(refreshImage), 18);
     gtk_container_add(GTK_CONTAINER(refreshButton), refreshImage);
     gtk_widget_set_tooltip_text(refreshButton, _("Refresh notebook tree"));
     g_signal_connect(refreshButton, "clicked", G_CALLBACK(&SidebarNotebook::onRefreshClicked), this);
@@ -531,7 +530,7 @@ void SidebarNotebook::rebuildColorCss() {
         // The open page is located by a 2 px strip only: no pill, wash, gradient or icon change.
         css += ".lw-notebook .lw-row-header.lw-selected.lw-v2sel-" + key +
                " { background-image: linear-gradient(to bottom, " + fg + ", " + fg +
-               "); background-size: 2px 24px; background-position: 0 6px; background-repeat: no-repeat; }\n";
+               "); background-size: 2px 30px; background-position: 0 7px; background-repeat: no-repeat; }\n";
     }
     GError* error = nullptr;
     gtk_css_provider_load_from_data(this->colorProvider, css.c_str(), -1, &error);
@@ -694,8 +693,7 @@ void SidebarNotebook::loadExpansionState() {
         if (path.is_absolute()) {
             this->expandedFolders.insert(pathKey(path));
         } else {
-            // P9 stored paths relative to the old scanned root; migrateRegistryIfNeeded converts
-            // them once the directory of the current document is known.
+            // Legacy P9 keys were relative to the old scanned root and are ignored.
             g_message("XOPP-UI: legacy relative expansion key ignored (\"%s\")", stored.c_str());
         }
     }
@@ -786,7 +784,7 @@ gboolean SidebarNotebook::a3EditTick(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 void SidebarNotebook::updateMetaVisibility(int width) {
-    this->metaVisible = width >= 240;
+    this->metaVisible = width >= 260;
     for (GtkWidget* meta: this->metaLabels) {
         if (g_object_get_data(G_OBJECT(meta), "lw-meta-full")) {
             // Page second line: never hides; it switches to the count-only text on narrow docks.
@@ -1057,7 +1055,6 @@ void SidebarNotebook::rebuild() {
     }
     this->rebuilding = true;
 
-    this->migrateRegistryIfNeeded();
     this->clearTree();
 
     this->lastDocPath = this->currentDocumentPath();
@@ -1159,16 +1156,26 @@ void SidebarNotebook::buildTree() {
             ++this->pageCount;
         }
 
-        const std::vector<fs::path> sections = listSubdirectories(notebook);
+        const std::vector<NotebookRegistry::SectionEntry> recordedSections = this->registry->sectionsFor(notebook);
+        std::vector<NotebookRegistry::SectionEntry> sections;
+        sections.reserve(recordedSections.size());
+        for (const NotebookRegistry::SectionEntry& section: recordedSections) {
+            if (section.missing) {
+                g_message("XOPP-REGISTRY: skipping missing section \"%s\"", absoluteUtf8(section.path).c_str());
+                continue;
+            }
+            sections.push_back(section);
+        }
+
         std::vector<std::string> sectionKeys;
         sectionKeys.reserve(sections.size());
-        for (const fs::path& section: sections) {
-            sectionKeys.push_back(this->colorKeyFor(notebook, section));
+        for (const NotebookRegistry::SectionEntry& section: sections) {
+            sectionKeys.push_back(this->colorKeyFor(notebook, section.path));
         }
         const std::vector<ColorU8> sectionColors = this->colors->resolveSiblingGroup(sectionKeys);
 
         for (size_t j = 0; j < sections.size(); ++j) {
-            const fs::path& section = sections[j];
+            const fs::path& section = sections[j].path;
             FolderRow sectionRow = this->createFolderRow(section, notebook, 1, sectionColors[j], sectionKeys[j]);
             gtk_list_box_append(GTK_LIST_BOX(notebookRow.childList), sectionRow.row);
             ++this->folderCount;
@@ -1203,7 +1210,7 @@ auto SidebarNotebook::createFolderRow(const fs::path& dir, const fs::path& noteb
     spec.hasChevron = true;
     spec.expanded = this->expandedFolders.count(pathKey(dir)) > 0;
     spec.iconName = isNotebook ? "xopp-nb-notebook-symbolic" : "xopp-nb-section-symbolic";
-    spec.iconSize = 16;
+    spec.iconSize = 18;
     spec.tileClass = "lw-tile-" + renderedKey;
     spec.trailingText = std::to_string(listXoppFiles(dir).size());
 
@@ -1254,7 +1261,7 @@ auto SidebarNotebook::createPageRow(const fs::path& file, int depth, ColorU8 col
     spec.tooltip = relativeUtf8(file, notebookRoot);
     spec.depth = depth;
     spec.iconName = "xopp-nb-page-symbolic";
-    spec.iconSize = 16;
+    spec.iconSize = 18;
 
     // Only the current document's page count is known without opening every file.
     std::string countText;
@@ -1357,50 +1364,6 @@ auto SidebarNotebook::pageTemplate() const -> NotebookFs::PageTemplate {
     return pageTemplate;
 }
 
-void SidebarNotebook::migrateRegistryIfNeeded() {
-    if (!this->registry || this->registry->isMigrationDone()) {
-        return;
-    }
-    const fs::path docPath = this->currentDocumentPath();
-    if (docPath.empty()) {
-        return;  // retry once the document (and its directory) exists
-    }
-    std::error_code ec;
-    fs::path docDir = fs::absolute(docPath, ec).parent_path();
-    if (ec || docDir.empty()) {
-        return;
-    }
-    if (!this->registry->entries().empty()) {
-        // A manually populated registry wins; only finish the one-shot flag.
-        this->registry->setMigrationDone(true);
-        this->registry->save();
-        return;
-    }
-
-    int added = 0;
-    for (const fs::path& subdirectory: listSubdirectories(docDir)) {
-        if (this->registry->add(subdirectory) == NotebookRegistry::AddResult::Added) {
-            ++added;
-        }
-    }
-    if (this->uiState) {
-        for (const std::string& stored: this->uiState->expandedPaths()) {
-            const fs::path relative(xoj::util::utf8(stored));
-            if (!relative.is_absolute()) {
-                const fs::path absolute = (docDir / relative).lexically_normal();
-                this->uiState->setExpanded(absoluteUtf8(absolute), true);
-                this->expandedFolders.insert(pathKey(absolute));
-            }
-        }
-    }
-    this->registry->setMigrationDone(true);
-    this->registry->save();
-    if (this->uiState) {
-        this->scheduleExpansionSave();
-    }
-    g_message("XOPP-REGISTRY: migrated %d notebooks from \"%s\" (legacy expansion converted)", added,
-              absoluteUtf8(docDir).c_str());
-}
 
 void SidebarNotebook::scrollToRow(GtkWidget* row) {
     if (!row || !this->scroll || !this->content) {
@@ -1468,6 +1431,11 @@ void SidebarNotebook::newSectionFor(const fs::path& notebook) {
         NotebookDialogs::showError(this->control->getGtkWindow(), _("New section"), result.message);
         return;
     }
+    if (this->registry->addSection(notebook, result.path) != NotebookRegistry::AddResult::Added) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("New section"),
+                                   _("The section could not be added to this notebook."));
+        return;
+    }
     this->registry->setMigrationDone(true);
     this->registry->save();
     this->expandedFolders.insert(pathKey(notebook));
@@ -1481,6 +1449,50 @@ void SidebarNotebook::newSectionFor(const fs::path& notebook) {
         this->scrollToRow(it->second.row);
     }
     g_message("XOPP-CREATE: section \"%s\"", absoluteUtf8(result.path).c_str());
+}
+
+void SidebarNotebook::addExistingSectionFor(const fs::path& notebook) {
+    fs::path selected;
+    if (!NotebookDialogs::chooseSectionDirectory(this->control->getGtkWindow(), notebook, &selected)) {
+        return;
+    }
+    const NotebookRegistry::AddResult result = this->registry->addSection(notebook, selected);
+    if (result == NotebookRegistry::AddResult::Invalid) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Add section"),
+                                   _("The section must be a directory inside this notebook."));
+        return;
+    }
+    if (result == NotebookRegistry::AddResult::AlreadyPresent) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Add section"),
+                                   _("This directory is already a section of the notebook."));
+        return;
+    }
+    this->registry->setMigrationDone(true);
+    this->registry->save();
+    this->expandedFolders.insert(pathKey(notebook));
+    if (this->uiState) {
+        this->uiState->setExpanded(absoluteUtf8(notebook), true);
+    }
+    this->scheduleExpansionSave();
+    this->rebuild();
+    const auto it = this->folderWidgets.find(pathKey(selected));
+    if (it != this->folderWidgets.end()) {
+        this->scrollToRow(it->second.row);
+    }
+    g_message("XOPP-REGISTRY: added section \"%s\" to \"%s\"", absoluteUtf8(selected).c_str(),
+              absoluteUtf8(notebook).c_str());
+}
+
+void SidebarNotebook::removeSectionFor(const fs::path& section) {
+    if (!this->registry ||
+        !NotebookDialogs::confirmRemoveSection(this->control->getGtkWindow(), section)) {
+        return;
+    }
+    if (this->registry->removeSection(section)) {
+        this->registry->save();
+        g_message("XOPP-REGISTRY: removed section \"%s\" from its notebook", absoluteUtf8(section).c_str());
+        this->rebuild();
+    }
 }
 
 void SidebarNotebook::newPageFor(const fs::path& folder) {
@@ -1936,7 +1948,7 @@ void SidebarNotebook::refreshHeadings() {
         spec.iconName = node.level == 1 ? "xopp-nb-h1-symbolic" :
                         node.level == 2 ? "xopp-nb-h2-symbolic" :
                                           "xopp-nb-h3-symbolic";
-        spec.iconSize = 18;
+        spec.iconSize = 20;
 
         NotebookRow::Widgets widgets = NotebookRow::create(spec);
         g_signal_connect(widgets.header, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
@@ -2108,40 +2120,78 @@ void SidebarNotebook::toggleFolderRow(GtkWidget* row) {
 
 void SidebarNotebook::showFolderMenu(GtkWidget* row, GdkEventButton* event) {
     const bool isNotebook = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "lw-folder-level")) == 1;
+    const char* rawPath = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+    const fs::path folder = rawPath ? fs::path(xoj::util::utf8(std::string(rawPath))) : fs::path();
+    GtkWidget* revealer = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), kLwRevealer));
+    const bool expanded = revealer && gtk_revealer_get_reveal_child(GTK_REVEALER(revealer));
+
     GtkWidget* menu = gtk_menu_new();
-    GtkWidget* newSection = gtk_menu_item_new_with_label(_("New section…"));
-    GtkWidget* newPage = gtk_menu_item_new_with_label(_("New page…"));
-    GtkWidget* openFirst = gtk_menu_item_new_with_label(_("Open first page"));
-    GtkWidget* removeNotebook = gtk_menu_item_new_with_label(_("Remove from list…"));
-    GtkWidget* changeItem = gtk_menu_item_new_with_label(_("Change color…"));
-    GtkWidget* resetItem = gtk_menu_item_new_with_label(_("Reset to automatic"));
+    const auto makeItem = [](const char* iconName, const std::string& label) -> GtkWidget* {
+        GtkWidget* item = gtk_menu_item_new();
+        GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        gtk_widget_set_margin_start(box, 4);
+        gtk_widget_set_margin_end(box, 4);
+        gtk_widget_set_margin_top(box, 4);
+        gtk_widget_set_margin_bottom(box, 4);
+        GtkWidget* image = gtk_image_new_from_icon_name(iconName, GTK_ICON_SIZE_MENU);
+        gtk_image_set_pixel_size(GTK_IMAGE(image), 18);
+        gtk_widget_set_valign(image, GTK_ALIGN_CENTER);
+        GtkWidget* text = gtk_label_new(label.c_str());
+        gtk_label_set_xalign(GTK_LABEL(text), 0.0F);
+        gtk_widget_set_hexpand(text, true);
+        gtk_box_append(GTK_BOX(box), image);
+        gtk_box_append(GTK_BOX(box), text);
+        gtk_container_add(GTK_CONTAINER(item), box);
+        return item;
+    };
 
-    g_object_set_data(G_OBJECT(newSection), "lw-row", row);
-    g_object_set_data(G_OBJECT(newPage), "lw-row", row);
-    g_object_set_data(G_OBJECT(openFirst), "lw-row", row);
-    g_object_set_data(G_OBJECT(removeNotebook), "lw-row", row);
-    g_object_set_data(G_OBJECT(changeItem), "lw-row", row);
-    g_object_set_data(G_OBJECT(resetItem), "lw-row", row);
+    const std::string toggleLabel = isNotebook ?
+                                            (expanded ? _("Collapse notebook") : _("Expand notebook")) :
+                                            (expanded ? _("Collapse section") : _("Expand section"));
+    GtkWidget* toggle = makeItem(expanded ? "xopp-nb-chevron-up-symbolic" : "xopp-nb-chevron-down-symbolic",
+                                 toggleLabel);
+    GtkWidget* newSection = makeItem("xopp-nb-section-symbolic", _("New section folder…"));
+    GtkWidget* addSection = makeItem("xopp-nb-add-symbolic", _("Add existing section…"));
+    GtkWidget* newPage = makeItem("xopp-nb-page-symbolic", _("New page…"));
+    GtkWidget* openFirst = makeItem("xopp-nb-page-filled-symbolic", _("Open first page"));
+    GtkWidget* changeItem = makeItem("xopp-nb-color-symbolic", _("Change color…"));
+    GtkWidget* resetItem = makeItem("xopp-nb-refresh-symbolic", _("Reset to automatic"));
+    GtkWidget* removeItem = makeItem("xopp-nb-close-symbolic",
+                                     isNotebook ? _("Remove from list…") : _("Remove section…"));
 
+    for (GtkWidget* item: {toggle, newSection, addSection, newPage, openFirst, changeItem, resetItem, removeItem}) {
+        g_object_set_data(G_OBJECT(item), "lw-row", row);
+    }
+    // Only a notebook can create/add sections.
+    gtk_widget_set_sensitive(newSection, isNotebook);
+    gtk_widget_set_sensitive(addSection, isNotebook);
+    gtk_widget_set_sensitive(openFirst, !NotebookFs::findFirstPage(folder).empty());
+
+    g_signal_connect(toggle, "activate", G_CALLBACK(&SidebarNotebook::onToggleFolderActivated), this);
     g_signal_connect(newSection, "activate", G_CALLBACK(&SidebarNotebook::onNewSectionActivated), this);
+    g_signal_connect(addSection, "activate", G_CALLBACK(&SidebarNotebook::onAddSectionActivated), this);
     g_signal_connect(newPage, "activate", G_CALLBACK(&SidebarNotebook::onNewPageActivated), this);
     g_signal_connect(openFirst, "activate", G_CALLBACK(&SidebarNotebook::onOpenFirstPageActivated), this);
-    g_signal_connect(removeNotebook, "activate", G_CALLBACK(&SidebarNotebook::onRemoveNotebookActivated), this);
     g_signal_connect(changeItem, "activate", G_CALLBACK(&SidebarNotebook::onChangeColorActivated), this);
     g_signal_connect(resetItem, "activate", G_CALLBACK(&SidebarNotebook::onResetColorActivated), this);
+    g_signal_connect(removeItem, "activate", G_CALLBACK(isNotebook ? &SidebarNotebook::onRemoveNotebookActivated :
+                                                                    &SidebarNotebook::onRemoveSectionActivated),
+                     this);
 
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), toggle);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
     if (isNotebook) {
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), newSection);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), addSection);
     }
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), newPage);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), openFirst);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    if (isNotebook) {
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), removeNotebook);
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    }
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), changeItem);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), resetItem);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), removeItem);
+
     g_signal_connect(menu, "deactivate",
                      G_CALLBACK(+[](GtkMenu* popup, gpointer) { gtk_widget_destroy(GTK_WIDGET(popup)); }), nullptr);
     gtk_widget_show_all(menu);
@@ -2150,8 +2200,26 @@ void SidebarNotebook::showFolderMenu(GtkWidget* row, GdkEventButton* event) {
 
 void SidebarNotebook::showPageMenu(GtkWidget* row, GdkEventButton* event) {
     GtkWidget* menu = gtk_menu_new();
-    GtkWidget* openItem = gtk_menu_item_new_with_label(_("Open"));
-    GtkWidget* newPage = gtk_menu_item_new_with_label(_("New page in this folder…"));
+    const auto makeItem = [](const char* iconName, const std::string& label) -> GtkWidget* {
+        GtkWidget* item = gtk_menu_item_new();
+        GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        gtk_widget_set_margin_start(box, 4);
+        gtk_widget_set_margin_end(box, 4);
+        gtk_widget_set_margin_top(box, 4);
+        gtk_widget_set_margin_bottom(box, 4);
+        GtkWidget* image = gtk_image_new_from_icon_name(iconName, GTK_ICON_SIZE_MENU);
+        gtk_image_set_pixel_size(GTK_IMAGE(image), 18);
+        gtk_widget_set_valign(image, GTK_ALIGN_CENTER);
+        GtkWidget* text = gtk_label_new(label.c_str());
+        gtk_label_set_xalign(GTK_LABEL(text), 0.0F);
+        gtk_widget_set_hexpand(text, true);
+        gtk_box_append(GTK_BOX(box), image);
+        gtk_box_append(GTK_BOX(box), text);
+        gtk_container_add(GTK_CONTAINER(item), box);
+        return item;
+    };
+    GtkWidget* openItem = makeItem("xopp-nb-page-symbolic", _("Open"));
+    GtkWidget* newPage = makeItem("xopp-nb-add-symbolic", _("New page in this folder…"));
     g_object_set_data(G_OBJECT(openItem), "lw-row", row);
     g_object_set_data(G_OBJECT(newPage), "lw-row", row);
     g_object_set_data(G_OBJECT(newPage), "lw-folder", row);  // callback resolves the parent directory
@@ -2292,6 +2360,35 @@ void SidebarNotebook::onChangeColorActivated(GtkMenuItem* item, SidebarNotebook*
         return;
     }
     self->changeColorFor(fs::path(xoj::util::utf8(std::string(path))), Util::GdkRGBA_to_rgb(rgba));
+}
+
+void SidebarNotebook::onToggleFolderActivated(GtkMenuItem* item, SidebarNotebook* self) {
+    GtkWidget* row = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(item), "lw-row"));
+    if (row) {
+        self->toggleFolderRow(row);
+    }
+}
+
+void SidebarNotebook::onAddSectionActivated(GtkMenuItem* item, SidebarNotebook* self) {
+    GtkWidget* row = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(item), "lw-row"));
+    if (!row) {
+        return;
+    }
+    const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+    if (path) {
+        self->addExistingSectionFor(fs::path(xoj::util::utf8(std::string(path))));
+    }
+}
+
+void SidebarNotebook::onRemoveSectionActivated(GtkMenuItem* item, SidebarNotebook* self) {
+    GtkWidget* row = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(item), "lw-row"));
+    if (!row) {
+        return;
+    }
+    const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+    if (path) {
+        self->removeSectionFor(fs::path(xoj::util::utf8(std::string(path))));
+    }
 }
 
 void SidebarNotebook::onHeaderOpenClicked(GtkButton*, SidebarNotebook* self) {
@@ -2508,6 +2605,7 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
         const fs::path base = fs::temp_directory_path(ec) / "xopp-registry-selftest";
         fs::remove_all(base, ec);
         fs::create_directories(base / "alpha", ec);
+        fs::create_directories(base / "alpha" / "secA", ec);
         fs::create_directories(base / "beta", ec);
         const fs::path file = base / "notebooks.ini";
         {
@@ -2515,6 +2613,12 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
             record(!registry.load(), "registry-load-missing", "load=" + std::string(registry.load() ? "true" : "false"));
             record(registry.add(base / "alpha") == NotebookRegistry::AddResult::Added, "registry-add", "alpha");
             record(registry.contains(base / "alpha"), "registry-contains", "alpha");
+            record(registry.addSection(base / "alpha", base / "alpha" / "secA") ==
+                           NotebookRegistry::AddResult::Added,
+                   "registry-add-section", "alpha/secA");
+            record(registry.addSection(base / "alpha", base / "beta") == NotebookRegistry::AddResult::Invalid,
+                   "registry-section-outside", "beta rejected");
+            record(registry.sectionsFor(base / "alpha").size() == 1, "registry-section-count", "1");
             record(registry.add(base / "alpha") == NotebookRegistry::AddResult::AlreadyPresent, "registry-dedupe",
                    "alpha twice");
             record(registry.add(base / "missing") == NotebookRegistry::AddResult::Invalid, "registry-invalid",
@@ -2528,6 +2632,10 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
             record(registry.load(), "registry-reload", "load");
             record(registry.entries().size() == 2, "registry-count", "entries=" + std::to_string(registry.entries().size()));
             record(registry.isMigrationDone(), "registry-migration-flag", "migrated");
+            record(registry.sections().size() == 1, "registry-sections-reload",
+                   "sections=" + std::to_string(registry.sections().size()));
+            record(registry.removeSection(base / "alpha" / "secA"), "registry-remove-section", "alpha/secA");
+            record(registry.sections().empty(), "registry-sections-empty", "empty");
             record(registry.remove(base / "beta"), "registry-remove", "beta");
             fs::remove_all(base / "alpha", ec);
             registry.refreshMissing();
@@ -2673,8 +2781,16 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
         self->registry->setMigrationDone(true);
         self->registry->save();
     }
-    // A second file gives the row-pitch check two consecutive page rows.
     const fs::path section = self->selfTestNotebookRoot / "Section1";
+    if (!self->registry->containsSection(section)) {
+        if (!dedicatedRegistry) {
+            g_message("XOPP-SELFTEST: FAIL setup section not recorded; set XOPP_NOTEBOOK_SELFTEST_REGISTRY");
+            return G_SOURCE_REMOVE;
+        }
+        self->registry->addSection(self->selfTestNotebookRoot, section);
+        self->registry->save();
+    }
+    // A second file gives the row-pitch check two consecutive page rows.
     if (!fs::is_regular_file(section / "second.xopp")) {
         NotebookFs::createBlankPage(section, "second", self->pageTemplate());
     }
@@ -3101,8 +3217,9 @@ void SidebarNotebook::runSelfTestStep() {
                                            "xopp-nb-chevron-down-symbolic", "xopp-nb-chevron-right-symbolic",
                                            "xopp-nb-chevron-up-symbolic",  "xopp-nb-search-symbolic",
                                            "xopp-nb-refresh-symbolic",     "xopp-nb-close-symbolic",
-                                           "xopp-nb-add-symbolic",         "xopp-nb-h1-symbolic",
-                                           "xopp-nb-h2-symbolic",          "xopp-nb-h3-symbolic"};
+                                           "xopp-nb-add-symbolic",         "xopp-nb-color-symbolic",
+                                           "xopp-nb-h1-symbolic",          "xopp-nb-h2-symbolic",
+                                           "xopp-nb-h3-symbolic"};
             int found = 0;
             for (const char* icon: kIcons) {
                 found += gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), icon) ? 1 : 0;
@@ -3114,9 +3231,9 @@ void SidebarNotebook::runSelfTestStep() {
                     break;
                 }
             }
-            record(found == 14 && pageGlyphFound, "icon-present",
+            record(found == 15 && pageGlyphFound, "icon-present",
                    std::string("theme=") + (this->darkTheme ? "dark" : "light") + " icons=" +
-                           std::to_string(found) + "/14 pageGlyph=" + (pageGlyphFound ? "yes" : "no"));
+                           std::to_string(found) + "/15 pageGlyph=" + (pageGlyphFound ? "yes" : "no"));
             return;
         }
         case 15: {  // row pitch identical inside page runs (all rows 36 px in P10)
@@ -3139,7 +3256,7 @@ void SidebarNotebook::runSelfTestStep() {
                 return;
             }
             const int spread = this->logRowMetrics("selftest");
-            record(this->lastPitchRows >= 1 && this->lastPitchMin == 36 && spread == 0, "row-pitch-uniform",
+            record(this->lastPitchRows >= 1 && this->lastPitchMin == 44 && spread == 0, "row-pitch-uniform",
                    "pageRows=" + std::to_string(this->lastPitchRows) + " min=" + std::to_string(this->lastPitchMin) +
                            " max=" + std::to_string(this->lastPitchMax) + " spread=" + std::to_string(spread));
             return;
@@ -3179,8 +3296,8 @@ void SidebarNotebook::runSelfTestStep() {
                                     pageLabel && gtk_label_get_ellipsize(GTK_LABEL(pageLabel)) == PANGO_ELLIPSIZE_END &&
                                     headingLabel && gtk_label_get_ellipsize(GTK_LABEL(headingLabel)) == PANGO_ELLIPSIZE_END &&
                                     gtk_label_get_ellipsize(GTK_LABEL(this->headerLabel)) == PANGO_ELLIPSIZE_END;
-            record(folderH == 36 && pageH == 36 && folderIconSize == 16 && pageIconSize == 16 &&
-                           headingIconSize == 18 && tileOk && ellipsized,
+            record(folderH == 40 && pageH == 44 && folderIconSize == 18 && pageIconSize == 18 &&
+                           headingIconSize == 20 && tileOk && ellipsized,
                    "dpi-metrics",
                    "folderH=" + std::to_string(folderH) + " pageH=" + std::to_string(pageH) +
                            " folderIcon=" + std::to_string(folderIconSize) + " pageIcon=" + std::to_string(pageIconSize) +
@@ -3190,7 +3307,7 @@ void SidebarNotebook::runSelfTestStep() {
         }
         case 17: {  // P9 assets: no new C++ files, 13 installed dock icons
             record(true, "new-file-report",
-                   "newIcons=14 (ui/iconsNotebook), newSources=3 (NotebookRegistry/NotebookFs/NotebookDialogs), "
+                   "newIcons=15 (ui/iconsNotebook), newSources=3 (NotebookRegistry/NotebookFs/NotebookDialogs), "
                    "upstreamEdits=MainWindow/Control/Sidebar/NotebookRow/SidebarNotebook/NotebookUiState/mainmenubar/po");
             return;
         }

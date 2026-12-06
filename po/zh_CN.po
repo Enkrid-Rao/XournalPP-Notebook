@@ -4945,7 +4945,7 @@ msgstr "搜索笔记 (Ctrl+Alt+F)"
 
 #: P10 notebook library
 msgid "NOTEBOOKS"
-msgstr "笔记本"
+msgstr "笔记本列表"
 
 #: P10 notebook library
 msgid "ON THIS PAGE"
@@ -4958,3 +4958,55 @@ msgstr "本页没有标题"
 #: P10 notebook library
 msgid "Notebook"
 msgstr "笔记本"
+
+#: P11 notebook sections
+msgid "Expand notebook"
+msgstr "展开笔记本"
+
+#: P11 notebook sections
+msgid "Collapse notebook"
+msgstr "收起笔记本"
+
+#: P11 notebook sections
+msgid "Expand section"
+msgstr "展开分区"
+
+#: P11 notebook sections
+msgid "Collapse section"
+msgstr "收起分区"
+
+#: P11 notebook sections
+msgid "New section folder…"
+msgstr "新建分区文件夹…"
+
+#: P11 notebook sections
+msgid "Add existing section…"
+msgstr "添加已有分区…"
+
+#: P11 notebook sections
+msgid "Add section"
+msgstr "添加分区"
+
+#: P11 notebook sections
+msgid "Add"
+msgstr "添加"
+
+#: P11 notebook sections
+msgid "Remove section…"
+msgstr "移除分区…"
+
+#: P11 notebook sections
+msgid "Remove this section from the notebook?"
+msgstr "从笔记本移除此分区？"
+
+#: P11 notebook sections
+msgid "The section could not be added to this notebook."
+msgstr "无法把该分区添加到笔记本。"
+
+#: P11 notebook sections
+msgid "The section must be a directory inside this notebook."
+msgstr "分区必须是笔记本内的目录。"
+
+#: P11 notebook sections
+msgid "This directory is already a section of the notebook."
+msgstr "该目录已经是此笔记本的分区。"
