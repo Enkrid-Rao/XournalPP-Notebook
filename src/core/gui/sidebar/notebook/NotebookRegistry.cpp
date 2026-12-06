@@ -57,6 +57,25 @@ auto absoluteUtf8(const fs::path& path) -> std::string {
     return std::string(char_cast(stripTrailingSeparator(absolute.lexically_normal()).u8string()));
 }
 
+auto replacePathPrefix(const fs::path& path, const fs::path& oldPrefix, const fs::path& newPrefix, bool* changed)
+        -> fs::path {
+    if (NotebookRegistry::normalizeKey(path) == NotebookRegistry::normalizeKey(oldPrefix)) {
+        *changed = true;
+        return newPrefix;
+    }
+    std::error_code ec;
+    const fs::path relative = fs::relative(path, oldPrefix, ec);
+    if (ec || relative.empty()) {
+        return path;
+    }
+    const std::string text = relative.generic_string();
+    if (text == ".." || text.rfind("../", 0) == 0) {
+        return path;
+    }
+    *changed = true;
+    return (newPrefix / relative).lexically_normal();
+}
+
 auto isPathInside(const fs::path& child, const fs::path& parent) -> bool {
     std::error_code ec;
     const fs::path relative = fs::relative(child, parent, ec);
@@ -415,6 +434,49 @@ auto NotebookRegistry::containsSection(const fs::path& section) const -> bool {
     const std::string key = normalizeKey(section);
     return std::any_of(this->sectionEntries.begin(), this->sectionEntries.end(),
                        [&key](const SectionEntry& entry) { return normalizeKey(entry.path) == key; });
+}
+
+auto NotebookRegistry::renameSection(const fs::path& oldPath, const fs::path& newPath) -> bool {
+    bool found = false;
+    for (SectionEntry& section: this->sectionEntries) {
+        bool changed = false;
+        const fs::path updated = replacePathPrefix(section.path, oldPath, newPath, &changed);
+        if (changed) {
+            section.path = updated;
+            section.missing = false;
+            found = true;
+        }
+    }
+    return found;
+}
+
+auto NotebookRegistry::renameNotebook(const fs::path& oldPath, const fs::path& newPath) -> bool {
+    bool found = false;
+    for (Entry& entry: this->items) {
+        bool changed = false;
+        const fs::path updated = replacePathPrefix(entry.path, oldPath, newPath, &changed);
+        if (changed) {
+            entry.path = updated;
+            entry.missing = false;
+            found = true;
+        }
+    }
+    for (SectionEntry& section: this->sectionEntries) {
+        bool changedPath = false;
+        const fs::path updatedPath = replacePathPrefix(section.path, oldPath, newPath, &changedPath);
+        if (changedPath) {
+            section.path = updatedPath;
+            section.missing = false;
+            found = true;
+        }
+        bool changedNotebook = false;
+        const fs::path updatedNotebook = replacePathPrefix(section.notebook, oldPath, newPath, &changedNotebook);
+        if (changedNotebook) {
+            section.notebook = updatedNotebook;
+            found = true;
+        }
+    }
+    return found;
 }
 
 void NotebookRegistry::clear() {

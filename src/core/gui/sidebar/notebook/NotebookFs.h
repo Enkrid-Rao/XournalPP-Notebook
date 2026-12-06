@@ -70,6 +70,12 @@ auto copyExistingPage(const fs::path& source, const fs::path& folder) -> Result;
  */
 auto createPageFromPdf(const fs::path& pdf, const fs::path& folder, const std::string& name) -> Result;
 
+/// Renames a page file inside its folder. newBaseName may include .xopp. Never overwrites.
+auto renamePage(const fs::path& page, const std::string& newBaseName) -> Result;
+
+/// Renames a directory inside its parent. Never overwrites.
+auto renameDirectory(const fs::path& directory, const std::string& newName) -> Result;
+
 /// First .xopp below folder (sorted); recurses into sections. Empty when none is found.
 auto findFirstPage(const fs::path& folder) -> fs::path;
 

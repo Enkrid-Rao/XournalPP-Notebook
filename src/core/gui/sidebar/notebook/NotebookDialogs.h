@@ -33,6 +33,10 @@ auto chooseSectionDirectory(GtkWindow* parent, const fs::path& notebook, fs::pat
 /// Name dialog for a new section. Validates with NotebookFs::validateName.
 auto askSectionName(GtkWindow* parent, const std::string& notebookName, std::string* out) -> bool;
 
+/// Rename dialog (page/section/notebook). Validates with NotebookFs::validateName.
+auto askRename(GtkWindow* parent, const std::string& title, const std::string& currentName, std::string* out)
+        -> bool;
+
 /// Dialog with the two page modes (blank / copy existing). Validates before accepting.
 auto askNewPage(GtkWindow* parent, const fs::path& folder, NewPageRequest* out) -> bool;
 

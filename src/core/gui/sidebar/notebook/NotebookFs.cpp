@@ -573,6 +573,64 @@ auto createPageFromPdf(const fs::path& pdf, const fs::path& folder, const std::s
     return makeResult(Error::None, target, std::string());
 }
 
+auto renamePage(const fs::path& page, const std::string& newBaseName) -> Result {
+    if (const std::optional<std::string> reason = validateName(newBaseName); reason.has_value()) {
+        return makeResult(Error::InvalidName, fs::path(), *reason);
+    }
+
+    std::error_code ec;
+    if (!fs::is_regular_file(page, ec)) {
+        return makeResult(Error::IoError, page, _("The selected file is not a page."));
+    }
+    if (!hasXoppExtension(fileNameUtf8(page))) {
+        return makeResult(Error::InvalidName, page, _("Only .xopp files can be renamed as pages."));
+    }
+
+    const fs::path target = page.parent_path() / toPath(pageFileName(newBaseName));
+    if (target == page) {
+        return makeResult(Error::None, page, std::string());
+    }
+    if (pathExists(target)) {
+        return makeResult(Error::AlreadyExists, target, _("A page with this name already exists."));
+    }
+
+    fs::rename(page, target, ec);
+    if (ec) {
+        return failureFromCode(ec, target, _("The page could not be renamed."));
+    }
+    g_message("XOPP-NOTEBOOK-FS: renamed page \"%s\" to \"%s\"", toUtf8(page).c_str(), toUtf8(target).c_str());
+    return makeResult(Error::None, target, std::string());
+}
+
+auto renameDirectory(const fs::path& directory, const std::string& newName) -> Result {
+    const std::string cleanName = trimmed(newName);
+    if (const std::optional<std::string> reason = validateName(cleanName); reason.has_value()) {
+        return makeResult(Error::InvalidName, fs::path(), *reason);
+    }
+
+    const std::string ioMessage = _("The folder could not be renamed.");
+    if (const std::optional<Result> problem = checkFolder(directory, ioMessage); problem.has_value()) {
+        return *problem;
+    }
+
+    const fs::path target = directory.parent_path() / toPath(cleanName);
+    if (target == directory) {
+        return makeResult(Error::None, directory, std::string());
+    }
+    if (pathExists(target)) {
+        return makeResult(Error::AlreadyExists, target, _("A folder with this name already exists."));
+    }
+
+    std::error_code ec;
+    fs::rename(directory, target, ec);
+    if (ec) {
+        return failureFromCode(ec, target, ioMessage);
+    }
+    g_message("XOPP-NOTEBOOK-FS: renamed directory \"%s\" to \"%s\"", toUtf8(directory).c_str(),
+              toUtf8(target).c_str());
+    return makeResult(Error::None, target, std::string());
+}
+
 auto findFirstPage(const fs::path& folder) -> fs::path {
     if (folder.empty()) {
         return {};

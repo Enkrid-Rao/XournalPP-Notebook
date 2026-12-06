@@ -364,3 +364,31 @@ by the full 60-check selftest suite.
   - collisions get  (2),  (3), …; a failed save removes the partial output.
 - Verified: a 1-page 508×725 PDF → 1 page; a 13-page 960×540 PDF → 13 pages, file opened by the
   app, tree row shows "13 页"; zh_CN strings installed; 60 selftests still pass.
+
+## 14. P16 (2026-12-06) — rename pages, sections and notebooks
+
+- Context menus now include **Rename file…** (page), **Rename section…** and **Rename notebook…**.
+  The dialog pre-fills the current name, validates it with NotebookFs::validateName, and warns that
+  the name on disk changes.
+- Backend:
+  - NotebookFs::renamePage(page, newBaseName) renames inside the same folder, preserves/accepts
+    a .xopp suffix, refuses to overwrite;
+  - NotebookFs::renameDirectory(dir, newName) renames sections and notebook roots, refuses to
+    overwrite.
+- Registry/UI follow-up:
+  - sections: NotebookRegistry::renameSection() updates the absolute path (and nested section paths);
+    the section colour override moves old key → new key, expanded state moves old path → new path;
+  - notebooks: NotebookRegistry::renameNotebook() updates the notebook, nested notebooks and every
+    section path/owner; notebook colour, section colours, notebook and section expansion keys are
+    migrated to the new paths.
+- Safety: a page that is currently open, or a section/notebook containing it, is refused with
+  “open another page before renaming”, because the open document's file path cannot be moved
+  underneath it safely.
+- Verified end-to-end on a temp tree: page2.xopp → renamed.xopp, SectionRename → SectionNew,
+  NoteRename → NoteNew;
+otebooks.ini ended with
+  [notebooks] ...\NoteNew and [sections] ...\NoteNew\SectionNew=.../notenew.
+  All 60 selftests pass.
+- Caveat: renaming a section/notebook moves directories. PDF-background .xopp files whose PDF is
+  referenced via a relative path outside the moved tree may need the PDF re-linked; renaming a page
+  inside the same directory does not affect relative PDF paths.

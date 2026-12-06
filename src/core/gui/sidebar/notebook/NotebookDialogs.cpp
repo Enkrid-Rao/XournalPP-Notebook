@@ -359,6 +359,23 @@ void onChoosePdfClicked(GtkButton*, gpointer data) {
     updateNewPageDialog(state);
 }
 
+struct RenameDialogState {
+    GtkWidget* dialog = nullptr;
+    GtkWidget* entry = nullptr;
+    GtkWidget* error = nullptr;
+    NameCheck name;
+};
+
+void updateRenameDialog(RenameDialogState* state) {
+    state->name = checkName(gtk_entry_get_text(GTK_ENTRY(state->entry)));
+    setErrorText(state->error, state->name.error.value_or(std::string()));
+    gtk_dialog_set_response_sensitive(GTK_DIALOG(state->dialog), GTK_RESPONSE_OK, state->name.isValid());
+}
+
+void onRenameEntryChanged(GtkEditable*, gpointer data) {
+    updateRenameDialog(static_cast<RenameDialogState*>(data));
+}
+
 }  // namespace
 
 auto chooseNotebookDirectory(GtkWindow* parent, fs::path* out) -> bool {
@@ -641,6 +658,49 @@ auto confirmRemoveSection(GtkWindow* parent, const fs::path& path) -> bool {
     const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
     gtk_widget_destroy(dialog);
     return response == GTK_RESPONSE_OK;
+}
+
+auto askRename(GtkWindow* parent, const std::string& title, const std::string& currentName,
+               std::string* out) -> bool {
+    if (!out) {
+        return false;
+    }
+
+    GtkWidget* dialog = newFormDialog(title.c_str(), parent);
+    gtk_window_set_default_size(GTK_WINDOW(dialog), kSectionDialogWidth, -1);
+    GtkWidget* content = newContentArea(dialog);
+    GtkWidget* description = newDescriptionLabel(_("The name on disk will change."));
+    GtkWidget* nameLabel = gtk_label_new(_("Name"));
+    gtk_label_set_xalign(GTK_LABEL(nameLabel), 0.0F);
+    GtkWidget* entry = newNameEntry();
+    gtk_entry_set_text(GTK_ENTRY(entry), currentName.c_str());
+    GtkWidget* error = newErrorLabel();
+
+    gtk_box_append(GTK_BOX(content), description);
+    gtk_box_append(GTK_BOX(content), nameLabel);
+    gtk_box_append(GTK_BOX(content), entry);
+    gtk_box_append(GTK_BOX(content), error);
+
+    RenameDialogState state;
+    state.dialog = dialog;
+    state.entry = entry;
+    state.error = error;
+
+    g_signal_connect(entry, "changed", G_CALLBACK(onRenameEntryChanged), &state);
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), true);
+    gtk_widget_show_all(dialog);
+    updateRenameDialog(&state);
+    gtk_widget_grab_focus(entry);
+    gtk_editable_select_region(GTK_EDITABLE(entry), 0, -1);
+
+    const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+    bool accepted = false;
+    if (response == GTK_RESPONSE_OK && state.name.isValid()) {
+        *out = state.name.trimmed;
+        accepted = true;
+    }
+    gtk_widget_destroy(dialog);
+    return accepted;
 }
 
 auto confirmDeletePage(GtkWindow* parent, const fs::path& path) -> bool {

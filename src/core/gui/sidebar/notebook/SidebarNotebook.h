@@ -143,6 +143,11 @@ private:
     void removeSectionFor(const fs::path& section);
     void newPageFor(const fs::path& folder);
     void deletePageFor(const fs::path& page);
+    void renamePageFor(const fs::path& page);
+    void renameSectionFor(const fs::path& section);
+    void renameNotebookFor(const fs::path& notebook);
+    auto currentDocumentInside(const fs::path& folder) const -> bool;
+    void migrateColorOverride(const std::string& oldKey, const std::string& newKey);
     void removeNotebookFromList(const fs::path& notebook);
     void scrollToRow(GtkWidget* row);
 

@@ -65,6 +65,11 @@ public:
     auto removeSection(const fs::path& section) -> bool;
     auto containsSection(const fs::path& section) const -> bool;
 
+    /// Updates the recorded path after the section directory was renamed; also updates nested sections.
+    auto renameSection(const fs::path& oldPath, const fs::path& newPath) -> bool;
+    /// Updates the notebook and every recorded section/nested notebook below it after a directory rename.
+    auto renameNotebook(const fs::path& oldPath, const fs::path& newPath) -> bool;
+
     void clear();
 
     auto configFilePath() const -> const fs::path&;

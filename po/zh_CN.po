@@ -5070,3 +5070,63 @@ msgstr "所选文件不是 PDF。"
 #: P15 new page from PDF
 msgid "The page could not be created from the PDF."
 msgstr "无法从 PDF 创建页面。"
+
+#: P16 rename
+msgid "Rename file…"
+msgstr "重命名文件…"
+
+#: P16 rename
+msgid "Rename section…"
+msgstr "重命名分区…"
+
+#: P16 rename
+msgid "Rename notebook…"
+msgstr "重命名笔记本…"
+
+#: P16 rename
+msgid "Rename file"
+msgstr "重命名文件"
+
+#: P16 rename
+msgid "Rename section"
+msgstr "重命名分区"
+
+#: P16 rename
+msgid "Rename notebook"
+msgstr "重命名笔记本"
+
+#: P16 rename
+msgid "Cannot rename"
+msgstr "无法重命名"
+
+#: P16 rename
+msgid "This page is currently open. Open another page before renaming it."
+msgstr "此页面正在打开，请先打开其他页面再重命名。"
+
+#: P16 rename
+msgid "This folder contains the currently open page. Open another page before renaming it."
+msgstr "此文件夹包含正在打开的页面，请先打开其他页面再重命名。"
+
+#: P16 rename
+msgid "This notebook contains the currently open page. Open another page before renaming it."
+msgstr "此笔记本包含正在打开的页面，请先打开其他页面再重命名。"
+
+#: P16 rename
+msgid "The name on disk will change."
+msgstr "磁盘上的名称会被修改。"
+
+#: P16 rename
+msgid "The page could not be renamed."
+msgstr "无法重命名页面。"
+
+#: P16 rename
+msgid "The folder could not be renamed."
+msgstr "无法重命名文件夹。"
+
+#: P16 rename
+msgid "The selected file is not a page."
+msgstr "所选文件不是页面。"
+
+#: P16 rename
+msgid "Only .xopp files can be renamed as pages."
+msgstr "只有 .xopp 文件可以作为页面重命名。"

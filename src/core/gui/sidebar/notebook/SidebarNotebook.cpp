@@ -1607,6 +1607,204 @@ void SidebarNotebook::deletePageFor(const fs::path& page) {
     this->rebuild();
 }
 
+auto SidebarNotebook::currentDocumentInside(const fs::path& folder) const -> bool {
+    if (folder.empty()) {
+        return false;
+    }
+    const fs::path current = this->currentDocumentPath();
+    if (current.empty()) {
+        return false;
+    }
+    const std::string currentKey = pathKey(current);
+    const std::string folderKey = pathKey(folder);
+    return currentKey == folderKey || currentKey.rfind(folderKey + "/", 0) == 0;
+}
+
+void SidebarNotebook::migrateColorOverride(const std::string& oldKey, const std::string& newKey) {
+    if (!this->colors || oldKey.empty() || newKey.empty() || oldKey == newKey ||
+        !this->colors->hasOverride(oldKey)) {
+        return;
+    }
+    const auto color = this->colors->overrideColor(oldKey);
+    if (!color) {
+        return;
+    }
+    this->colors->setOverride(newKey, *color);
+    this->colors->clearOverride(oldKey);
+}
+
+void SidebarNotebook::renamePageFor(const fs::path& page) {
+    const fs::path current = this->currentDocumentPath();
+    if (!current.empty() && pathKey(current) == pathKey(page)) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Cannot rename"),
+                                   _("This page is currently open. Open another page before renaming it."));
+        return;
+    }
+
+    std::string currentName = fileNameUtf8(page);
+    if (currentName.size() > 5 && g_ascii_strcasecmp(currentName.c_str() + currentName.size() - 5, ".xopp") == 0) {
+        currentName.resize(currentName.size() - 5);
+    }
+
+    std::string newName;
+    if (!NotebookDialogs::askRename(this->control->getGtkWindow(), _("Rename file"), currentName, &newName)) {
+        return;
+    }
+    const NotebookFs::Result result = NotebookFs::renamePage(page, newName);
+    if (!result) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Rename file"), result.message);
+        return;
+    }
+    this->rebuild();
+    const auto it = this->pageRows.find(pathKey(result.path));
+    if (it != this->pageRows.end()) {
+        this->scrollToRow(it->second);
+    }
+    g_message("XOPP-RENAME: page \"%s\" -> \"%s\"", absoluteUtf8(page).c_str(), absoluteUtf8(result.path).c_str());
+}
+
+void SidebarNotebook::renameSectionFor(const fs::path& section) {
+    if (this->currentDocumentInside(section)) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Cannot rename"),
+                                   _("This folder contains the currently open page. Open another page before "
+                                     "renaming it."));
+        return;
+    }
+    const fs::path notebook = this->notebookRootFor(section);
+    if (notebook.empty()) {
+        return;
+    }
+
+    std::string newName;
+    if (!NotebookDialogs::askRename(this->control->getGtkWindow(), _("Rename section"), fileNameUtf8(section),
+                                    &newName)) {
+        return;
+    }
+    const NotebookFs::Result result = NotebookFs::renameDirectory(section, newName);
+    if (!result) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Rename section"), result.message);
+        return;
+    }
+
+    const std::string oldColorKey = this->colorKeyFor(notebook, section);
+    if (this->registry) {
+        const bool updated = this->registry->renameSection(section, result.path);
+        if (updated) {
+            this->registry->save();
+        } else {
+            g_warning("XOPP-RENAME: registry did not contain section \"%s\"", absoluteUtf8(section).c_str());
+        }
+    }
+    this->migrateColorOverride(oldColorKey, this->colorKeyFor(notebook, result.path));
+
+    const std::string oldKey = pathKey(section);
+    const std::string newKey = pathKey(result.path);
+    const bool wasExpanded = this->expandedFolders.erase(oldKey) > 0;
+    if (wasExpanded) {
+        this->expandedFolders.insert(newKey);
+    }
+    if (this->uiState) {
+        this->uiState->setExpanded(absoluteUtf8(section), false);
+        if (wasExpanded) {
+            this->uiState->setExpanded(absoluteUtf8(result.path), true);
+        }
+    }
+    this->scheduleExpansionSave();
+
+    this->rebuild();
+    const auto it = this->folderWidgets.find(newKey);
+    if (it != this->folderWidgets.end()) {
+        this->scrollToRow(it->second.row);
+    }
+    g_message("XOPP-RENAME: section \"%s\" -> \"%s\"", absoluteUtf8(section).c_str(),
+              absoluteUtf8(result.path).c_str());
+}
+
+void SidebarNotebook::renameNotebookFor(const fs::path& notebook) {
+    if (this->currentDocumentInside(notebook)) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Cannot rename"),
+                                   _("This notebook contains the currently open page. Open another page before "
+                                     "renaming it."));
+        return;
+    }
+
+    struct SectionColor {
+        fs::path oldPath;
+        fs::path relative;
+        std::string colorKey;
+    };
+    std::vector<SectionColor> oldSections;
+    if (this->registry) {
+        for (const auto& section: this->registry->sectionsFor(notebook)) {
+            std::error_code ec;
+            const fs::path relative = fs::relative(section.path, notebook, ec);
+            if (!ec && !relative.empty()) {
+                oldSections.push_back({section.path, relative, this->colorKeyFor(notebook, section.path)});
+            }
+        }
+    }
+
+    std::string newName;
+    if (!NotebookDialogs::askRename(this->control->getGtkWindow(), _("Rename notebook"), fileNameUtf8(notebook),
+                                    &newName)) {
+        return;
+    }
+    const NotebookFs::Result result = NotebookFs::renameDirectory(notebook, newName);
+    if (!result) {
+        NotebookDialogs::showError(this->control->getGtkWindow(), _("Rename notebook"), result.message);
+        return;
+    }
+    const fs::path newNotebook = result.path;
+
+    if (this->registry) {
+        const bool updated = this->registry->renameNotebook(notebook, newNotebook);
+        if (updated) {
+            this->registry->save();
+        } else {
+            g_warning("XOPP-RENAME: registry did not contain notebook \"%s\"", absoluteUtf8(notebook).c_str());
+        }
+    }
+
+    const std::string oldNotebookKey = NotebookRegistry::normalizeKey(notebook);
+    const std::string newNotebookKey = NotebookRegistry::normalizeKey(newNotebook);
+    this->migrateColorOverride(oldNotebookKey, newNotebookKey);
+
+    const bool wasNotebookExpanded = this->expandedFolders.erase(pathKey(notebook)) > 0;
+    if (wasNotebookExpanded) {
+        this->expandedFolders.insert(pathKey(newNotebook));
+    }
+    if (this->uiState) {
+        this->uiState->setExpanded(absoluteUtf8(notebook), false);
+        if (wasNotebookExpanded) {
+            this->uiState->setExpanded(absoluteUtf8(newNotebook), true);
+        }
+    }
+
+    for (const SectionColor& old: oldSections) {
+        const fs::path newSection = (newNotebook / old.relative).lexically_normal();
+        this->migrateColorOverride(old.colorKey, this->colorKeyFor(newNotebook, newSection));
+        const bool wasExpanded = this->expandedFolders.erase(pathKey(old.oldPath)) > 0;
+        if (wasExpanded) {
+            this->expandedFolders.insert(pathKey(newSection));
+        }
+        if (this->uiState) {
+            this->uiState->setExpanded(absoluteUtf8(old.oldPath), false);
+            if (wasExpanded) {
+                this->uiState->setExpanded(absoluteUtf8(newSection), true);
+            }
+        }
+    }
+    this->scheduleExpansionSave();
+
+    this->rebuild();
+    const auto it = this->folderWidgets.find(pathKey(newNotebook));
+    if (it != this->folderWidgets.end()) {
+        this->scrollToRow(it->second.row);
+    }
+    g_message("XOPP-RENAME: notebook \"%s\" -> \"%s\"", absoluteUtf8(notebook).c_str(),
+              absoluteUtf8(newNotebook).c_str());
+}
+
 void SidebarNotebook::updateThemeColors() {
     this->darkTheme = (this->control->getWindow() != nullptr) && this->control->getWindow()->isDarkTheme();
 
@@ -2293,9 +2491,13 @@ void SidebarNotebook::showFolderMenu(GtkWidget* row, GdkEventButton* event) {
                          [this, folder]() { this->resetColorFor(folder); });
     gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     if (isNotebook) {
+        this->addContextItem(box, "xopp-nb-notebook-symbolic", _("Rename notebook…"),
+                             [this, folder]() { this->renameNotebookFor(folder); });
         this->addContextItem(box, "xopp-nb-close-symbolic", _("Remove from list…"),
                              [this, folder]() { this->removeNotebookFromList(folder); });
     } else {
+        this->addContextItem(box, "xopp-nb-section-symbolic", _("Rename section…"),
+                             [this, folder]() { this->renameSectionFor(folder); });
         this->addContextItem(box, "xopp-nb-close-symbolic", _("Remove section…"),
                              [this, folder]() { this->removeSectionFor(folder); });
     }
@@ -2337,6 +2539,12 @@ void SidebarNotebook::showPageMenu(GtkWidget* row, GdkEventButton* event) {
                              }
                          });
     gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+    this->addContextItem(box, "xopp-nb-page-symbolic", _("Rename file…"), [this, row]() {
+        const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
+        if (path) {
+            this->renamePageFor(fs::path(xoj::util::utf8(std::string(path))));
+        }
+    });
     this->addContextItem(box, "xopp-nb-trash-symbolic", _("Delete file…"), [this, row]() {
         const char* path = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
         if (path) {
