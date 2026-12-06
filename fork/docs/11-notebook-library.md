@@ -222,3 +222,18 @@ New files are picked up by the existing CMake GLOB after `fork/scripts/configure
 10. The registry file is `<config>/notebooks.ini`; dock visibility/width and absolute expansion keys
     stay in `<config>/notebook-ui.ini`. `notebook-colors.ini` keys are
     `<normalized notebook path>` / `<normalized notebook path>/<relative section>`.
+
+## 8. Local install (2026-12-06)
+
+`fork/scripts/install.sh` now:
+
+1. builds the `translations` target;
+2. packages the full Windows runtime into `build/dist` **without** producing an NSIS installer
+   (`XOPP_SKIP_INSTALLER=1`);
+3. deploys it to **`C:\Program Files\Xournal++ Notebook`** through
+   `fork/scripts/deploy-elevated.ps1` (UAC prompt, robocopy `/E`, keeps `Uninstall.exe`);
+4. removes the legacy local `install/` folder under Projects.
+
+`XOPP_INSTALL_PREFIX` overrides the target. `fork/scripts/run.sh` runs
+`C:\Program Files\Xournal++ Notebook\bin\xournalpp.exe` (fallback: legacy `install/`, then build).
+No tag, release or installer is produced.

@@ -12,7 +12,7 @@
 |---|---|---|
 | `src/`、`CMakeLists.txt`、… | 上游源码 | **改动越少越好**,便于 rebase 上游 |
 | `fork/` | 我们自己的东西 | 新文件一律放这里,不污染上游目录 |
-| `fork/scripts/` | 构建脚本 | `env.sh` / `configure.sh` / `build.sh` / `run.sh` |
+| `fork/scripts/` | 构建脚本 | `env.sh` / `configure.sh` / `build.sh` / `install.sh` / `run.sh` |
 | `fork/docs/` | 设计文档 | 需求、构建环境、已验证事实、改动清单 |
 | `fork/patches/` | 导出的 diff | 需要给上游提 PR 时用 |
 | `build/` | 构建产物 | 已被 `.gitignore` 忽略 |
@@ -26,8 +26,10 @@ C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts
 C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts/run.sh"
 ```
 
-> ⚠️ **`install.sh` 不能省。** 直接跑 `build/xournalpp.exe` 会找不到 `share/xournalpp/ui/toolbar.ini`
-> 等资源,表现为「No Toolbars will be available」。必须 install 到 `install/` 再从那里启动。
+> ⚠️ **`install.sh` 不能省。** 它现在会打包完整运行时,并（经 UAC 提权）安装到
+> `C:\Program Files\Xournal++ Notebook`;不再安装到本仓库的 `install/`。直接跑
+> `build/xournalpp.exe` 会找不到 `share/xournalpp/ui/toolbar.ini` 等资源。
+> 目标路径可用 `XOPP_INSTALL_PREFIX` 覆盖。
 >
 > ⚠️ 新增 `.cpp` 后必须**重跑 `configure.sh`**:core 源码是 `file(GLOB_RECURSE)` 收集的,
 > 且没有 `CONFIGURE_DEPENDS`,只跑 `build.sh` 不会发现新文件。
@@ -65,8 +67,8 @@ C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts
 | `scripts/env.sh` | 设置 UCRT64 环境(`source` 用) |
 | `scripts/configure.sh` | CMake 配置(**新增源文件后必须重跑**) |
 | `scripts/build.sh` | 编译 |
-| `scripts/install.sh` | 安装到 `install/`(**运行前必需**) |
-| `scripts/run.sh` | 启动安装好的二进制 |
+| `scripts/install.sh` | 打包完整运行时并安装到 `C:\Program Files\Xournal++ Notebook`(需 UAC 提权) |
+| `scripts/run.sh` | 启动 Program Files 里安装好的二进制 |
 
 ## Git
 

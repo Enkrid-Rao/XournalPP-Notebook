@@ -30,6 +30,7 @@
 - 上游 diff:新增 `NotebookRegistry/NotebookFs/NotebookDialogs` 3 组文件 + Fluent Add 图标 + po;
   `SidebarNotebook/NotebookRow` 改造;MainWindow/Control 沿用 P9 不动。
 - 证据:`build/evidence/P10-*`、`fork/docs/phase0/p10-*.png`、`fork/docs/11-notebook-library.md`。
+- 本地安装:`fork/scripts/install.sh` 打包完整运行时并（UAC）安装到 `C:\Program Files\Xournal++ Notebook`;`run.sh` 直接启动该二进制;旧的仓库内 `install/` 已废弃。
 - HUMAN:真实目录选择器/网络盘/权限、超大笔记本数量、缺失目录(目前只保留记录、树中跳过)、
   字面“空白处右键”未做(由右键笔记本行覆盖)。
 
