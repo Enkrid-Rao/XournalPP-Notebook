@@ -221,7 +221,7 @@ auto buildThemeCss(bool dark) -> std::string {
     css += ".lw-notebook .lw-child-list { margin: 0; padding: 0; }\n";
     css += ".lw-notebook .lw-row-children { margin: 0; padding: 0; }\n";
     css += ".lw-notebook .lw-row-header { min-height: 36px; padding: 0 8px 0 0; border-radius: 8px; "
-           "transition: background-color 120ms ease-out; }\n";
+           "background-color: transparent; transition: background-color 120ms ease-out; }\n";
     css += ".lw-notebook .lw-kind-page .lw-row-header { min-height: 36px; }\n";
     css += ".lw-notebook .lw-kind-heading .lw-row-header { min-height: 32px; }\n";
     css += ".lw-notebook .lw-row-header:hover { background-color: " + std::string(hover) + "; }\n";
@@ -1226,10 +1226,11 @@ auto SidebarNotebook::createFolderRow(const fs::path& dir, const fs::path& noteb
     g_object_set_data_full(G_OBJECT(out.row), kLwColor, g_strdup(NotebookColors::colorToHex(color).c_str()), g_free);
     g_object_set_data_full(G_OBJECT(out.row), "lw-color-key", g_strdup(colorKey.c_str()), g_free);
     g_object_set_data_full(G_OBJECT(out.row), "lw-notebook-root", g_strdup(absoluteUtf8(notebookRoot).c_str()), g_free);
+    g_object_set_data(G_OBJECT(out.row), "lw-child-list", out.childList);
     g_object_set_data(G_OBJECT(out.row), "lw-folder-level", GINT_TO_POINTER(level + 1));
     g_object_set_data(G_OBJECT(out.row), "lw-is-notebook", isNotebook ? GINT_TO_POINTER(1) : nullptr);
     g_object_set_data(G_OBJECT(out.row), kLwRevealer, out.revealer);
-    g_signal_connect(out.row, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
+    g_signal_connect(widgets.header, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
 
     if (widgets.trailing) {
         this->metaLabels.push_back(widgets.trailing);
@@ -1273,7 +1274,7 @@ auto SidebarNotebook::createPageRow(const fs::path& file, int depth, ColorU8 col
     }
     g_object_set_data_full(G_OBJECT(widgets.row), kLwPath, g_strdup(absoluteUtf8(file).c_str()), g_free);
     g_object_set_data(G_OBJECT(widgets.row), kLwKind, GINT_TO_POINTER(kRowKindPage));
-    g_signal_connect(widgets.row, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
+    g_signal_connect(widgets.header, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
     g_object_set_data_full(G_OBJECT(widgets.row), "lw-page-color", g_strdup(colorKey.c_str()), g_free);
     if (widgets.meta) {
         g_object_set_data_full(G_OBJECT(widgets.meta), "lw-meta-full", g_strdup(fullMeta.c_str()), g_free);
@@ -1938,6 +1939,7 @@ void SidebarNotebook::refreshHeadings() {
         spec.iconSize = 18;
 
         NotebookRow::Widgets widgets = NotebookRow::create(spec);
+        g_signal_connect(widgets.header, "button-press-event", G_CALLBACK(&SidebarNotebook::onRowButtonPress), this);
         g_object_set_data(G_OBJECT(widgets.row), kLwKind, GINT_TO_POINTER(kRowKindHeading));
         g_object_set_data_full(G_OBJECT(widgets.row), kLwHeading,
                                new HeadingJump{node.y, pageNo, node.level, node.depth, node.parentY},
@@ -2221,36 +2223,48 @@ auto SidebarNotebook::listXoppFiles(const fs::path& dir) -> std::vector<fs::path
     return listDirectory(dir, false);
 }
 
-gboolean SidebarNotebook::onRowButtonPress(GtkWidget* row, GdkEventButton* event, SidebarNotebook* self) {
-    if (!event) {
+gboolean SidebarNotebook::onRowButtonPress(GtkWidget* header, GdkEventButton* event, SidebarNotebook* self) {
+    if (!event || !header) {
         return FALSE;
     }
+    GtkWidget* row = gtk_widget_get_ancestor(header, GTK_TYPE_LIST_BOX_ROW);
+    if (!row) {
+        return FALSE;
+    }
+    return self->handleRowPress(row, event) ? TRUE : FALSE;
+}
+
+bool SidebarNotebook::handleRowPress(GtkWidget* row, GdkEventButton* event) {
     const int kind = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), kLwKind));
     const char* rawPath = static_cast<const char*>(g_object_get_data(G_OBJECT(row), kLwPath));
 
     if (event->type == GDK_2BUTTON_PRESS && event->button == 1 && kind == kRowKindFolder && rawPath) {
-        self->openFirstPageFor(fs::path(xoj::util::utf8(std::string(rawPath))));
-        return TRUE;
+        this->openFirstPageFor(fs::path(xoj::util::utf8(std::string(rawPath))));
+        return true;
     }
     if (event->type != GDK_BUTTON_PRESS) {
-        return FALSE;
+        return false;
     }
     if (event->button == 3) {
         if (kind == kRowKindFolder) {
-            self->showFolderMenu(row, event);
-            return TRUE;
+            this->showFolderMenu(row, event);
+            return true;
         }
         if (kind == kRowKindPage) {
-            self->showPageMenu(row, event);
-            return TRUE;
+            this->showPageMenu(row, event);
+            return true;
         }
-        return FALSE;
+        return false;
     }
     if (event->button == 1 && kind == kRowKindFolder) {
-        self->toggleFolderRow(row);
-        return TRUE;
+        this->toggleFolderRow(row);
+        return true;
     }
-    return FALSE;
+    if (event->button == 1 && (kind == kRowKindPage || kind == kRowKindHeading)) {
+        this->activateRow(row);
+        return true;
+    }
+    return false;
 }
 
 void SidebarNotebook::onRowActivated(GtkListBox*, GtkListBoxRow* row, SidebarNotebook* self) {
@@ -2464,6 +2478,23 @@ gboolean SidebarNotebook::selfTestStart(gpointer data) {
     if (self->selfTestMode == "search-perf") {
         gtk_entry_set_text(GTK_ENTRY(self->searchEntry), "page12");
         g_timeout_add(600, &SidebarNotebook::selfTestSearchPerfTick, self);
+        return G_SOURCE_REMOVE;
+    }
+    if (self->selfTestMode == "click") {
+        GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(self->listBox), 0);
+        GtkWidget* header = row ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), "lw-header")) : nullptr;
+        GtkWidget* revealer = row ? static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(row), kLwRevealer)) : nullptr;
+        if (!header || !revealer) {
+            g_message("XOPP-SELFTEST: FAIL click-toggle (no folder header)"); 
+            return G_SOURCE_REMOVE;
+        }
+        const bool before = gtk_revealer_get_reveal_child(GTK_REVEALER(revealer)) != FALSE;
+        const bool handled = self->syntheticClick(header);
+        const bool after = gtk_revealer_get_reveal_child(GTK_REVEALER(revealer)) != FALSE;
+        const bool pass = handled && before != after;
+        g_message("XOPP-SELFTEST: %s click-toggle handled=%d before=%s after=%s", pass ? "PASS" : "FAIL",
+                  handled ? 1 : 0, before ? "expanded" : "collapsed", after ? "expanded" : "collapsed");
+        g_message("XOPP-SELFTEST: RESULT pass=%d fail=%d", pass ? 1 : 0, pass ? 0 : 1);
         return G_SOURCE_REMOVE;
     }
     if (self->selfTestMode == "registry") {

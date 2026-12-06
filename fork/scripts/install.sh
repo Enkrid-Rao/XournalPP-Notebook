@@ -14,6 +14,7 @@ export MSYSTEM_PREFIX=/ucrt64
 PREFIX="${XOPP_INSTALL_PREFIX:-C:/Program Files/Xournal++ Notebook}"
 STAGE="$PWD/build/dist"
 
+cmake --build build
 cmake --build build --target translations
 echo "---- staging runtime in $STAGE ----"
 ( cd build && rm -rf dist && XOPP_SKIP_INSTALLER=1 bash ../windows-setup/package.sh > package-runtime.log 2>&1 ) || true

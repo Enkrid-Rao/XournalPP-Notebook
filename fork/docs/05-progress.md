@@ -3,6 +3,22 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-06 — **P10.1 修复:笔记本/分区无法用鼠标折叠**
+
+- 现象:点击笔记本/分区行、箭头都不展开/收起;页面行点击还会误折叠父分区。
+- 根因:`button-press-event` 原先是挂在 `GtkListBoxRow`/GtkBox 上的,这些是**无 GdkWindow 的控件**;
+  GTK3 实际把事件交给 `GtkListBox` 的窗口,row 回调从未被调用。旧自测直接调用 `toggleFolderRow()`,
+  所以一直“通过”,把真实鼠标路径漏掉了。
+- 修复:`NotebookRow` 的 header 改为 **GtkEventBox**(可见窗口、透明 CSS),每行有自己的点击窗口;
+  事件处理挂到 header;页面/标题点击显式走 `activateRow()`(不再依赖嵌套 ListBox 的 row-activated 坐标)。
+  同时保留 Ctrl+B/F12、右键菜单、hover、选中 2 px 色条。
+- 验证:
+  - 真实鼠标:NotebookA 展开/收起、Section1 展开、点击 openme 打开文档、标题区跳转;
+  - 新增 `XOPP_NOTEBOOK_SELFTEST=click` 1/1(合成点击必须改变 revealer);
+  - `all` 26/26 仍通过;Program Files 安装已更新。
+- 提交:P10.1(见 git log)。
+
+---
 ## 2026-12-06 — **P10 通过:笔记本库 + 新建动作**
 
 - 提交:P10(本轮唯一 commit,hash 见 git log)。

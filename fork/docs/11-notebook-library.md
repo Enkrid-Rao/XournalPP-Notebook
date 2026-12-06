@@ -23,6 +23,7 @@ Verified on the local build:
 | `XOPP_NOTEBOOK_SELFTEST=all` | 26 / 26 PASS (notebook tree, search, outline, autosave, selection) |
 | `XOPP_NOTEBOOK_SELFTEST=registry` | 13 / 13 PASS (add/dedupe/save/reload/missing/remove/migration flag) |
 | `XOPP_NOTEBOOK_SELFTEST=create` | 9 / 9 PASS (section, blank page XML, duplicate, copy collision, validation) |
+| `XOPP_NOTEBOOK_SELFTEST=click` | 1 / 1 PASS (synthetic click on a folder header toggles it) |
 | `XOPP_NOTEBOOK_SELFTEST=dock` | 5 / 5 PASS (Ctrl+B/F12/width, unchanged) |
 | Migration | first launch with a document and no `notebooks.ini` records each immediate subdirectory of the document directory; legacy `[expanded]` keys are converted to absolute paths (verified) |
 | Generated blank `.xopp` | opens in Xournal++ (`Test Page.xopp` title, one page) |
@@ -227,7 +228,7 @@ New files are picked up by the existing CMake GLOB after `fork/scripts/configure
 
 `fork/scripts/install.sh` now:
 
-1. builds the `translations` target;
+1. builds the app (default target) and the `translations` target;
 2. packages the full Windows runtime into `build/dist` **without** producing an NSIS installer
    (`XOPP_SKIP_INSTALLER=1`);
 3. deploys it to **`C:\Program Files\Xournal++ Notebook`** through

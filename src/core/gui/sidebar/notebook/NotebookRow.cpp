@@ -138,14 +138,25 @@ auto create(const Spec& spec) -> Widgets {
 
     GtkWidget* rowBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 
-    widgets.header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    // The header needs a real (input) window: GtkListBoxRow/GtkBox are windowless, so button
+    // events for nested rows are delivered to the list box's window and cannot be mapped back
+    // to the right row. A GtkEventBox gives every row a click target of its own.
+    widgets.header = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(widgets.header), true);
     gtk_widget_set_valign(widgets.header, GTK_ALIGN_CENTER);
     gtk_widget_set_halign(widgets.header, GTK_ALIGN_FILL);
+    gtk_widget_set_hexpand(widgets.header, true);
     gtk_widget_set_size_request(widgets.header, -1, rowHeight(spec.kind));
     addCssClass(widgets.header, "lw-row-header");
 
+    GtkWidget* headerBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_valign(headerBox, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(headerBox, GTK_ALIGN_FILL);
+    gtk_widget_set_hexpand(headerBox, true);
+    gtk_container_add(GTK_CONTAINER(widgets.header), headerBox);
+
     if (spec.depth > 0) {
-        gtk_box_append(GTK_BOX(widgets.header), createIndent(spec.depth));
+        gtk_box_append(GTK_BOX(headerBox), createIndent(spec.depth));
     }
 
     if (isFolder(spec.kind)) {
@@ -155,21 +166,21 @@ auto create(const Spec& spec) -> Widgets {
         widgets.chevron = createChevron(true, spec.expanded);
         gtk_box_append(GTK_BOX(chevronSlot), widgets.chevron);
         g_object_set_data(G_OBJECT(widgets.row), "lw-chevron", widgets.chevron);
-        gtk_box_append(GTK_BOX(widgets.header), chevronSlot);
+        gtk_box_append(GTK_BOX(headerBox), chevronSlot);
 
         GtkWidget* gap = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
         gtk_widget_set_size_request(gap, 8, -1);
-        gtk_box_append(GTK_BOX(widgets.header), gap);
+        gtk_box_append(GTK_BOX(headerBox), gap);
     }
 
     widgets.tile = createIconSlot(spec);
     g_object_set_data(G_OBJECT(widgets.row), "lw-tile", widgets.tile);
-    gtk_box_append(GTK_BOX(widgets.header), widgets.tile);
+    gtk_box_append(GTK_BOX(headerBox), widgets.tile);
     widgets.icon = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(widgets.tile), "lw-icon"));
 
     GtkWidget* gap = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_size_request(gap, 8, -1);
-    gtk_box_append(GTK_BOX(widgets.header), gap);
+    gtk_box_append(GTK_BOX(headerBox), gap);
 
     GtkWidget* textBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_set_valign(textBox, GTK_ALIGN_CENTER);
@@ -194,7 +205,7 @@ auto create(const Spec& spec) -> Widgets {
         g_object_set_data(G_OBJECT(widgets.row), "lw-meta", widgets.meta);
         gtk_box_append(GTK_BOX(textBox), widgets.meta);
     }
-    gtk_box_append(GTK_BOX(widgets.header), textBox);
+    gtk_box_append(GTK_BOX(headerBox), textBox);
 
     if (!spec.trailingText.empty()) {
         widgets.trailing = gtk_label_new(spec.trailingText.c_str());
@@ -202,7 +213,7 @@ auto create(const Spec& spec) -> Widgets {
         gtk_widget_set_valign(widgets.trailing, GTK_ALIGN_CENTER);
         gtk_widget_set_margin_start(widgets.trailing, 8);
         addCssClass(widgets.trailing, "lw-count");
-        gtk_box_append(GTK_BOX(widgets.header), widgets.trailing);
+        gtk_box_append(GTK_BOX(headerBox), widgets.trailing);
     }
 
     if (spec.kind == Kind::Heading && spec.hasChevron) {
@@ -222,7 +233,7 @@ auto create(const Spec& spec) -> Widgets {
         g_object_set_data(G_OBJECT(widgets.row), "lw-chevron-button", eventBox);
         g_object_set_data(G_OBJECT(eventBox), "lw-heading-row", widgets.row);
         widgets.chevronButton = eventBox;
-        gtk_box_append(GTK_BOX(widgets.header), eventBox);
+        gtk_box_append(GTK_BOX(headerBox), eventBox);
     }
 
     g_object_set_data(G_OBJECT(widgets.row), "lw-header", widgets.header);
