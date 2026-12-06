@@ -190,3 +190,16 @@
 | A4 选区守卫:`setClipboardHandlerSelection()` 维护 `atomic<bool>`;`AutosaveJob::run()` 开头 `isAutosaveSnapshotSafe()`,选区在则 skip(日志 `reason=selection-active`),清选区后由同一 hook 补调度 | `Control.cpp`、`AutosaveJob.cpp`;A4 `XOPP_A3_HOLD_SELECTION_MS=1500` 实测 skip→补写 |
 | `AutosaveJob::afterRun()` 现在成功也回调(经 lifetime token 防 Control 已析构);用于释放 in-flight 槽 | `AutosaveJob.cpp`;A4 日志 `in-place success` 后无重复写 |
 | A3/A4 每次 write 打印 `XOPP-AUTOSAVE: mode=... action=... reason=...`;写盘仍是 A1 的 `AutosaveJob` | A3/A4 日志 |
+
+## 阅读位置(P18 实测,2026-12-06)
+
+| 事实 | 证据 |
+|---|---|
+| metadata 目录 = `<state dir>/xournalpp/metadata`;Windows 上 state dir == data dir,`XDG_DATA_HOME` 可隔离 | `PathUtil.cpp:358-393`;P18 隔离测试 `D:\Temp\xopp-a5\data\xournalpp\metadata` |
+| 上游 `fileLoaded()` 已有「metadata.page 恢复」,但 `scrollToPage>=0` 会覆盖它;侧栏 `openPage()` 原传 0 → 永远第 1 页 | `Control.cpp:1995-2002`;P18 日志 `restore page=20 current=20` |
+| metadata 格式新增可选 `scroll_x=` / `scroll_y=`(文档单位,页左上→视口左上);旧 4 行文件仍解析、scroll=0 | `MetadataManager.cpp`;`P18-old-metadata.log` page=5 通过 |
+| 页内偏移 = `(Layout::getVisibleRect().x/y - XojPageView::getX()/getY()) / zoom`,clamp 到页宽/页高 | `Control::getViewportPageOffset()`;`P18-restore.log` `restore ... abs=(17,57541)` |
+| 恢复路径:`scrollToPage(page)` → `Layout::scrollAbs(pageLeft + scrollX*zoom, pageTop + scrollY*zoom)`;演示模式下 scrollAbs 无效 | `Control::loadMetadataCallback()`;P18 实测 200% + page 21 |
+| 位置只在 `Control::close()` / 切换文档时写盘;页号变化时只更新内存 metadata | `Control.cpp:2387-2397`;`P18-restore.log` `store page=20 scroll=(0.0,100.0)` |
+| 侧栏点击当前已打开页面会直接返回(不重载、不重置位置) | `SidebarNotebook::openPage()`;P18 代码审查 |
+| 自检 `select-demo` 可走「侧栏行 → openPage → openFile(-1)」真实路径 | `SidebarNotebook.cpp`;`P18-restore.log` |

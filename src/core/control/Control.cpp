@@ -586,8 +586,9 @@ void Control::updatePageNumbers(size_t page, size_t pdfPage) {
     this->win->updatePageNumbers(page, this->doc->getPageCount(), pdfPage);
     this->sidebar->selectPageNr(page, pdfPage);
 
+    const auto [scrollX, scrollY] = this->getViewportPageOffset();
     this->metadata->storeMetadata(this->doc->getEvMetadataFilename(), static_cast<int>(page),
-                                  getZoomControl()->getZoomReal());
+                                  getZoomControl()->getZoomReal(), scrollX, scrollY);
     if (settings->isPageNumberInTitlebarShown()) {
         this->updateWindowTitle();
     }
@@ -1336,6 +1337,33 @@ void Control::setViewLayoutB2T(bool b2t) {
     scrollHandler->scrollToPage(getCurrentPageNo());
 }
 
+auto Control::getViewportPageOffset() const -> std::pair<double, double> {
+    if (!this->win) {
+        return {0.0, 0.0};
+    }
+    XournalView* xournal = this->win->getXournal();
+    if (!xournal) {
+        return {0.0, 0.0};
+    }
+    const size_t pageNo = this->getCurrentPageNo();
+    XojPageView* view = xournal->getViewFor(pageNo);
+    if (!view) {
+        return {0.0, 0.0};
+    }
+    const double zoom = xournal->getZoom();
+    if (zoom <= 0.0) {
+        return {0.0, 0.0};
+    }
+    const PageRef page = view->getPage();
+    if (!page) {
+        return {0.0, 0.0};
+    }
+    const auto visible = this->win->getLayout()->getVisibleRect();
+    const double scrollX = std::clamp((visible.x - view->getX()) / zoom, 0.0, page->getWidth());
+    const double scrollY = std::clamp((visible.y - view->getY()) / zoom, 0.0, page->getHeight());
+    return {scrollX, scrollY};
+}
+
 auto Control::getCurrentPageNo() const -> size_t {
     if (this->win) {
         return this->win->getXournal()->getCurrentPage();
@@ -1968,7 +1996,11 @@ void Control::fileLoaded(int scrollToPage) {
         auto md = MetadataManager::getForFile(filepath);
         if (md) {
             if (scrollToPage >= 0) {
+                // An explicit page request (--page, etc.) wins over the remembered position:
+                // start at the top of that page instead of applying an unrelated scroll offset.
                 md->page = scrollToPage;
+                md->scrollX = 0.0;
+                md->scrollY = 0.0;
             }
             loadMetadata(*md);
         }
@@ -2086,6 +2118,25 @@ auto Control::loadMetadataCallback(MetadataCallbackData* data) -> bool {
         zoom->setZoom(data->md.zoom * zoom->getZoom100Value());
     }
     data->ctrl->scrollHandler->scrollToPage(as_unsigned(data->md.page));
+
+    // scrollToPage() only guarantees that the page is visible: also restore the exact spot
+    // inside the page that was stored when the document was closed.
+    MainWindow* win = data->ctrl->getWindow();
+    const bool hasOffset = data->md.scrollX > 0.0 || data->md.scrollY > 0.0;
+    if (win && hasOffset) {
+        XournalView* xournal = win->getXournal();
+        XojPageView* view = xournal ? xournal->getViewFor(as_unsigned(data->md.page)) : nullptr;
+        if (view) {
+            const double currentZoom = xournal->getZoom();
+            const double absX = view->getX() + data->md.scrollX * currentZoom;
+            const double absY = view->getY() + data->md.scrollY * currentZoom;
+            win->getLayout()->scrollAbs(absX, absY);
+            g_message("XOPP-POSITION: restore page=%d scroll=(%.1f, %.1f) abs=(%.0f, %.0f)",
+                      data->md.page, data->md.scrollX, data->md.scrollY, absX, absY);
+        }
+    }
+    g_message("XOPP-POSITION: restored \"%s\" page=%d current=%zu", data->md.path.string().c_str(),
+              data->md.page, data->ctrl->getCurrentPageNo());
     // Do not call again!
     return false;
 }
@@ -2343,8 +2394,11 @@ void Control::close(std::function<void(bool)> callback, const bool allowDestroy,
     doc->lock_shared();
     auto const& file = doc->getEvMetadataFilename();
     doc->unlock_shared();
-    metadata->storeMetadata(file, static_cast<int>(getCurrentPageNo()), zoom->getZoomReal());
+    const auto [scrollX, scrollY] = this->getViewportPageOffset();
+    metadata->storeMetadata(file, static_cast<int>(getCurrentPageNo()), zoom->getZoomReal(), scrollX, scrollY);
     metadata->documentChanged();
+    g_message("XOPP-POSITION: store page=%d scroll=(%.1f, %.1f) \"%s\"", static_cast<int>(getCurrentPageNo()),
+              scrollX, scrollY, file.string().c_str());
 
     resetGeometryTool();
 

@@ -55,7 +55,7 @@ static void migrateMetadataDirectory() {
               char_cast(newDir.u8string().c_str()));
 }
 
-MetadataEntry::MetadataEntry(): zoom(1), page(0), time(0) {}
+MetadataEntry::MetadataEntry(): zoom(1), page(0), time(0), scrollX(0), scrollY(0) {}
 
 MetadataManager::~MetadataManager() { documentChanged(); }
 
@@ -164,6 +164,15 @@ auto MetadataManager::loadMetadataFile(fs::path const& path) -> std::optional<Me
     }
     entry.zoom = g_ascii_strtod(line.substr(5).c_str(), nullptr);
 
+    // Optional fields (metadata files written before the reading-position feature end here).
+    while (getline(infile, line)) {
+        if (line.rfind("scroll_x=", 0) == 0) {
+            entry.scrollX = g_ascii_strtod(line.c_str() + 9, nullptr);
+        } else if (line.rfind("scroll_y=", 0) == 0) {
+            entry.scrollY = g_ascii_strtod(line.c_str() + 9, nullptr);
+        }
+    }
+
     return entry;
 }
 
@@ -214,13 +223,15 @@ void MetadataManager::writeMetadataToFile(const MetadataEntry& m, const fs::path
     out << std::quoted(char_cast(m.path.u8string())) << "\n";
     out << "page=" << m.page << "\n";
     out << "zoom=" << m.zoom << "\n";
+    out << "scroll_x=" << m.scrollX << "\n";
+    out << "scroll_y=" << m.scrollY << "\n";
     out.close();
 }
 
 /**
  * Store the current data into metadata
  */
-void MetadataManager::storeMetadata(fs::path const& file, int page, double zoom) {
+void MetadataManager::storeMetadata(fs::path const& file, int page, double zoom, double scrollX, double scrollY) {
     if (file.empty()) {
         return;
     }
@@ -233,6 +244,8 @@ void MetadataManager::storeMetadata(fs::path const& file, int page, double zoom)
     metadata->path = file;
     metadata->zoom = zoom;
     metadata->page = page;
+    metadata->scrollX = scrollX;
+    metadata->scrollY = scrollY;
     metadata->time = g_get_real_time();
     this->mutex.unlock();
 }

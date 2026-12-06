@@ -3,6 +3,33 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-06 — **P18:记住阅读位置(页 + 页内滚动)**
+
+- 起因:用户要求「记住上次浏览的位置,不然每次都得翻很久」。侧栏 `openPage()` 把
+  `scrollToPage` 写死为 `0`,打开 43 页的 `4.3-2.xopp` 永远落在第 1 页;metadata 也只存
+  `page`/`zoom`,不存页内滚动。
+- 实现:
+  - `openPage()` 改传 `-1`(用 metadata 页号);点当前已打开文件直接返回,不再重载;
+  - `MetadataEntry` 增加 `scrollX/scrollY`(页面坐标系文档单位),metadata 增加可选的
+    `scroll_x=` / `scroll_y=` 两行(旧文件无此两行仍可读);
+  - `Control::getViewportPageOffset()`:由 `Layout::getVisibleRect()` 和当前页
+    `XojPageView` 的 x/y/zoom 算页内偏移;`updatePageNumbers()` / `close()` 一起写盘;
+  - `loadMetadataCallback()`:`scrollToPage()` 后按「页左上 + offset*zoom」调
+    `Layout::scrollAbs()`,日志 `XOPP-POSITION: restore ...`;
+  - 侧栏高亮当前页后 `scrollToRow()`,长笔记本列表也能看到当前行;
+  - 全量自检 26/26、旧格式 metadata 兼容、优雅关闭 exit 0。
+- 实测(隔离 `XDG_CONFIG_HOME/XDG_CACHE_HOME/XDG_DATA_HOME`,副本 43 页 `4.3-2.xopp`):
+  - 关闭写 `page=20 scroll=(0.0, 100.0)`;侧栏打开恢复 `current=20`、状态栏
+    「第 21 页,共 43 页」、200% 缩放;
+  - 旧格式 metadata(无 scroll 行)仍恢复 `page=5`。
+- 证据:`build/evidence/P18-restore-page21.png`、`P18-restore.log`、
+  `P18-old-metadata.log`、`P18-selftest.log`;设计见 `fork/docs/12-reading-position.md`。
+- 安装:Program Files 已更新(`C:\Program Files\Xournal++ Notebook\bin\xournalpp.exe`,
+  138,155,816 B,2026-12-06 15:08;用户已关闭运行实例)。
+- 补充:显式 `--page N` / 任何 `scrollToPage >= 0` 仍以指定页为准,并从页首开始(清空存储的
+  页内偏移);已实测 `-n 10` → page 9 无偏移恢复,普通打开 → page 20 + `scroll=(0,100)`。
+
+---
 ## 2026-12-06 — **A4:「更改时」立即保存(事件驱动 + 0.3 s 节流)**
 
 - 起因:用户要求「一更改就保存,或理解为间隔很短的自动保存」。A3 的 ON_CHANGE 是

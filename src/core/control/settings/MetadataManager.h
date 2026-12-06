@@ -30,6 +30,10 @@ public:
     double zoom;
     int page;
     gint64 time;
+    /// Viewport top-left, in document units, relative to the top-left of `page`.
+    /// Used to restore the exact reading position inside a page (0 when never stored).
+    double scrollX;
+    double scrollY;
 };
 
 class MetadataManager {
@@ -46,7 +50,7 @@ public:
     /**
      * Store the current data into metadata
      */
-    void storeMetadata(fs::path const& file, int page, double zoom);
+    void storeMetadata(fs::path const& file, int page, double zoom, double scrollX = 0.0, double scrollY = 0.0);
 
     /**
      * Document was closed, a new document was opened etc.

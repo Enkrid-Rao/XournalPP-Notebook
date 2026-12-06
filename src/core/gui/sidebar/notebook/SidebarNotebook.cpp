@@ -1970,6 +1970,9 @@ void SidebarNotebook::updateCurrentRow() {
         }
     }
     this->selectedRow = it->second;
+    // Keep the current page visible in the tree: on startup the restored document may be far down
+    // a long notebook list. Only runs when the selected document changes (see the early return).
+    this->scrollToRow(this->selectedRow);
     g_message("XOPP-NOTEBOOK: highlighted current page \"%s\"", key.c_str());
 }
 
@@ -2632,8 +2635,13 @@ void SidebarNotebook::resetColorFor(const fs::path& folder) {
 }
 
 void SidebarNotebook::openPage(const fs::path& path) {
+    if (pathKey(path) == pathKey(this->currentDocumentPath())) {
+        return;  // already open: do not reload and reset the reading position
+    }
+    // scrollToPage = -1: let Control restore this file's last page and scroll position
+    // from its metadata. (Passing 0 pinned every page to page 0.)
     // forceOpen=false keeps the native "save changes" confirmation flow (02 §4).
-    this->control->openFile(path, [](bool) {}, 0, false);
+    this->control->openFile(path, [](bool) {}, -1, false);
 }
 
 auto SidebarNotebook::listSubdirectories(const fs::path& dir) -> std::vector<fs::path> {

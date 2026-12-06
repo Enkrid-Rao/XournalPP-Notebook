@@ -16,6 +16,7 @@
 #include <memory>    // for unique_ptr
 #include <optional>  // for optional
 #include <string>    // for string, allocator
+#include <utility>   // for pair
 #include <vector>    // for vector
 
 #include <gdk-pixbuf/gdk-pixbuf.h>  // for GdkPixbuf
@@ -426,6 +427,10 @@ protected:
     static bool loadMetadataCallback(MetadataCallbackData* data);
 
     void saveImpl(bool saveAs, std::function<void(bool)> callback);
+
+    /// Viewport top-left in document units, relative to the current page top-left. Used to
+    /// remember the exact reading position of a document.
+    std::pair<double, double> getViewportPageOffset() const;
 
 private:
     /**
