@@ -7,6 +7,7 @@
 #include <vector>     // for vector
 
 #include <gdk-pixbuf/gdk-pixbuf.h>  // for gdk_pixbuf_new_from_file
+#include <gio/gio.h>                // for GSubprocess
 #include <glib.h>                   // for g_dir_make_tmp, g_base64_encode
 
 #include "util/PathUtil.h"    // for getExePath
@@ -332,33 +333,50 @@ auto MarkdownRenderer::render(const std::string& markdown, int cssWidth, const s
     }
     argv.push_back(nullptr);
 
-    gchar* stdoutBuf = nullptr;
-    gchar* stderrBuf = nullptr;
-    gint exitStatus = 0;
+    constexpr int kRenderTimeoutSeconds = 20;
 
-    const bool spawned = g_spawn_sync(char_cast(tempDir.u8string().c_str()), argv.data(), nullptr, G_SPAWN_DEFAULT,
-                                      nullptr, nullptr, &stdoutBuf, &stderrBuf, &exitStatus, &error);
-    std::string stderrText = stderrBuf ? stderrBuf : "";
-    g_free(stdoutBuf);
-    g_free(stderrBuf);
-
-    if (!spawned) {
-        result.error = std::string("Could not start Microsoft Edge: ") + (error ? error->message : "unknown");
-        if (error) {
-            g_error_free(error);
+    GError* spawnError = nullptr;
+    GSubprocess* process = g_subprocess_newv(argv.data(),
+                                             static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_SILENCE |
+                                                                           G_SUBPROCESS_FLAGS_STDERR_SILENCE),
+                                             &spawnError);
+    int exitStatus = -1;
+    bool timedOut = false;
+    if (!process) {
+        result.error = std::string("Could not start Microsoft Edge: ") + (spawnError ? spawnError->message : "unknown");
+        if (spawnError) {
+            g_error_free(spawnError);
         }
         std::error_code ec;
         fs::remove_all(tempDir, ec);
         return result;
     }
 
-    if (!pathExists(pngPath)) {
-        std::string detail = stderrText;
-        if (detail.size() > 600) {
-            detail = detail.substr(detail.size() - 600);
+    const gint64 startUs = g_get_monotonic_time();
+    while (!g_subprocess_get_if_exited(process) && !g_subprocess_get_if_signaled(process)) {
+        if (g_get_monotonic_time() - startUs > kRenderTimeoutSeconds * G_USEC_PER_SEC) {
+            timedOut = true;
+            g_subprocess_force_exit(process);
+            break;
         }
+        g_usleep(50 * 1000);
+    }
+    g_subprocess_wait(process, nullptr, nullptr);
+    if (!timedOut && g_subprocess_get_if_exited(process)) {
+        exitStatus = g_subprocess_get_exit_status(process);
+    }
+    g_object_unref(process);
+
+    if (timedOut) {
+        result.error = "Markdown rendering timed out (Microsoft Edge did not finish).";
+        std::error_code ec;
+        fs::remove_all(tempDir, ec);
+        return result;
+    }
+
+    if (!pathExists(pngPath)) {
         result.error = "Markdown rendering did not produce an image (Edge exit code " + std::to_string(exitStatus) +
-                       ")." + (detail.empty() ? "" : "\n" + detail);
+                       ").";
         std::error_code ec;
         fs::remove_all(tempDir, ec);
         return result;
