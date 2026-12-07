@@ -374,7 +374,27 @@ auto MarkdownRenderer::render(const std::string& markdown, int cssWidth, const s
         return result;
     }
 
-    if (!pathExists(pngPath)) {
+    // Edge sometimes exits before its screenshot has been flushed/written (especially when a
+    // normal Edge browser is already running). Poll briefly instead of failing immediately.
+    auto screenshotReady = [&pngPath]() -> bool {
+        std::error_code ec;
+        const auto size = fs::file_size(pngPath, ec);
+        return !ec && size > 0;
+    };
+    if (!screenshotReady()) {
+        for (int i = 0; i < 200; ++i) {  // up to 10 s
+            g_usleep(50 * 1000);
+            if (screenshotReady()) {
+                // Let the writer finish the file before decoding it.
+                g_usleep(100 * 1000);
+                break;
+            }
+        }
+    }
+
+    if (!screenshotReady()) {
+        g_warning("XOPP-MARKDOWN: Edge exit %d but no screenshot at \"%s\"", exitStatus,
+                  pngPath.string().c_str());
         result.error = "Markdown rendering did not produce an image (Edge exit code " + std::to_string(exitStatus) +
                        ").";
         std::error_code ec;
