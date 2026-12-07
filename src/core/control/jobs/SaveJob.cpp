@@ -102,6 +102,7 @@ void SaveJob::updatePreview(Control* control) {
 auto SaveJob::save() -> bool {
     // Manual saves and the background autosave share the same target file.
     std::lock_guard saveLock(control->getSaveMutex());
+    control->notifyCheckpointStarting();
 
     updatePreview(control);
     Document* doc = this->control->getDocument();
@@ -155,5 +156,7 @@ auto SaveJob::save() -> bool {
         doc->setCreateBackupOnSave(true);
     }
 
+    // The base file is up to date: truncate the page journal.
+    control->notifyCheckpointCompleted();
     return true;
 }

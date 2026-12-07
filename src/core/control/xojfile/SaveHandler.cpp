@@ -1,8 +1,10 @@
 #include "SaveHandler.h"
 
+#include <algorithm>   // for max
 #include <cinttypes>   // for PRIx32
 #include <cstdint>     // for uint32_t
 #include <cstdio>      // for sprintf, size_t
+#include <cstring>     // for strlen
 
 #include <cairo.h>                  // for cairo_surface_t
 #include <gdk-pixbuf/gdk-pixbuf.h>  // for gdk_pixbuf_save
@@ -375,5 +377,26 @@ void SaveHandler::updateDocumentInfo(Document* doc) {
     backgroundImages.clear();
 }
 
+
+auto SaveHandler::savePageSnapshot(ConstPageRef p, const Document* doc, const fs::path& target, int id,
+                                   int firstAttachBgId) -> std::string {
+    this->root.reset(new XmlNode("xournal"));
+    this->firstPdfPageVisited = false;
+    this->attachBgId = std::max(1, firstAttachBgId);
+
+    this->writeHeader();
+    this->visitPage(this->root.get(), p, doc, id, target);
+
+    StringOutputStream out;
+    this->root->writeOut(&out);
+    const std::string& xml = out.str();
+
+    const size_t start = xml.find("<page");
+    const size_t end = xml.rfind("</page>");
+    if (start == std::string::npos || end == std::string::npos || end < start) {
+        return {};
+    }
+    return xml.substr(start, end - start + std::strlen("</page>"));
+}
 
 auto SaveHandler::getErrorMessage() -> const std::string& { return this->errorMessage; }

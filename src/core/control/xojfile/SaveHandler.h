@@ -51,6 +51,15 @@ public:
     /// Update document information. Requires write access to the Document.
     void updateDocumentInfo(Document* doc);
 
+    /**
+     * Serialize a single page as a `<page>...</page>` XML fragment. Used by the persistence
+     * journal; the fragment can be spliced into the base document's XML for recovery.
+     * `firstAttachBgId` is the global attachment index of this page so that attachment filenames
+     * match the base document (per-page saves must not restart the numbering at 1).
+     */
+    std::string savePageSnapshot(ConstPageRef p, const Document* doc, const fs::path& target, int id = 0,
+                                 int firstAttachBgId = 1);
+
     const std::string& getErrorMessage();
 
 protected:

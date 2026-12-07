@@ -227,3 +227,17 @@
 | `Control::saveMutex` 串行化自动 autosave 与手动 `SaveJob`,两条线程不会同时写同一文件 | `SaveJob.cpp`、`AutosaveJob.cpp` |
 | 换文档时 `PersistenceService::clearPending()` 丢弃未运行任务;关闭时 stop+join | `Control::closeDocument/destructor` |
 | M0 只是基础设施层:单次仍全量、无崩溃日志;O(变化)+恢复在 M1 | `14-persistence-architecture.md` §0.1 |
+
+## 持久化日志 M1(P20,2026-12-07 实测)
+
+| 事实 | 证据 |
+|---|---|
+| journal 位于 `<state>/xournalpp/journals/<sha256(规范化文档路径)>.journal`;头绑定基准 `.xopp` 的 SHA-256,记录含 CRC32/seq/pageIndex | `JournalManager.cpp`;`run3.err` |
+| 每次撤销栈变化写一次页快照(整页 XML,普通页约 1.1 MB);同一时刻最多一个 flush,连续改动合并 | `markPage/flush`;日志 `journal wrote N page snapshot(s)` |
+| 进程在快照后、`.xopp` 替换前被杀:重新打开恢复该页,标题为已修改;检查点后笔数 861→862 | `D:\Temp\xopp-journal*` 手工/合成测试 |
+| 检查点完成后再次崩溃:新基准 + 新日志恢复,页笔数正确 | 同上 |
+| 相对路径打开、绝对路径恢复命中同一日志(路径规范化) | `journal2/3` 测试 |
+| 陈旧/伪造日志(SHA-256 不匹配)被删除,不套用旧改动 | `run3.err` 无 recovery,日志重建 |
+| 正常关闭删除日志;结构变化(插入页)删除日志并排队检查点,文件页数 +1 | `journal4` 测试 |
+| ON_CHANGE 现在每次改动先写 journal,空闲 2 s/8 MiB/30 s 才做全量检查点 | `Control::scheduleOnChangeAutosave` |
+| `all` selftest 26/26(启用 journal + ON_CHANGE) | `selftest2.err` |

@@ -69,6 +69,7 @@ class Settings;
 class TextEditor;
 class XournalScheduler;
 class PersistenceService;
+class JournalManager;
 class ZoomControl;
 class ToolMenuHandler;
 class XojFont;
@@ -327,6 +328,17 @@ public:
     /// Serializes writes to the document file between the dedicated persistence worker and the
     /// scheduler's manual SaveJob.
     std::mutex& getSaveMutex();
+
+    /// Page-level crash journal for the current document.
+    JournalManager* getJournal() const;
+
+    /// Queue a full checkpoint on the persistence worker (used after structural changes that the
+    /// page journal cannot replay).
+    void requestPersistenceCheckpoint();
+
+    /// Journal bookkeeping around a full document write (called by SaveJob / AutosaveJob).
+    void notifyCheckpointStarting();
+    void notifyCheckpointCompleted();
 
     void block(const std::string& name);
     void unblock();
@@ -613,6 +625,11 @@ private:
      * Serializes document file writes (persistence worker vs. manual SaveJob).
      */
     std::mutex saveMutex;
+
+    /**
+     * Page-level change journal (crash recovery) for the current document.
+     */
+    std::unique_ptr<JournalManager> journal;
 
     /**
      * State / Blocking attributes

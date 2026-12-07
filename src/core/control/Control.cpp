@@ -21,6 +21,7 @@
 #include "control/Tool.h"                                        // for Tool
 #include "control/ToolHandler.h"                                 // for Tool...
 #include "control/actions/ActionDatabase.h"                      // for Acti...
+#include "control/JournalManager.h"                              // for JournalManager
 #include "control/jobs/AutosaveJob.h"                            // for Auto...
 #include "control/jobs/PersistenceService.h"                     // for PersistenceService
 #include "control/jobs/BaseExportJob.h"                          // for Base...
@@ -89,6 +90,7 @@
 #include "plugin/PluginController.h"                             // for Plug...
 #include "settings/RecolorParameters.h"                          // for RecolorParameters
 #include "undo/AddUndoAction.h"                                  // for AddU...
+#include "undo/EmergencySaveRestore.h"                           // for EmergencySaveRestore
 #include "undo/InsertDeletePageUndoAction.h"                     // for Inse...
 #include "undo/InsertUndoAction.h"                               // for Inse...
 #include "undo/MoveSelectionToLayerUndoAction.h"                 // for Move...
@@ -223,6 +225,8 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool di
     this->persistence = std::make_unique<PersistenceService>();
     this->persistence->start();
 
+    this->journal = std::make_unique<JournalManager>(this);
+
     this->doc = new Document(this);
 
     // for crashhandling
@@ -266,6 +270,7 @@ Control::~Control() {
     deleteLastAutosaveFile();
     this->scheduler->stop();
     this->persistence->stop();
+    this->journal->stop();
     this->changedPages.clear();  // can be removed, will be done by implicit destructor
 
     delete this->pluginController;
@@ -443,6 +448,22 @@ void Control::enableAutosave(bool enable) {
     this->changeTimout = g_timeout_add_seconds(interval, xoj::util::wrap_v<checkChangedDocument>, this);
     g_message("XOPP-AUTOSAVE: schedule mode=%s poll=%us throttle=%dms", Settings::autosaveModeName(mode),
               interval, settings->getAutosaveOnChangeDelayMs());
+
+    // The crash journal follows the autosave switch: OFF means "no background persistence",
+    // everything else keeps a page journal for the current document. Start it before the
+    // ON_CHANGE trigger so the first change can use journal-based debouncing.
+    if (mode == AutosaveMode::OFF) {
+        this->journal->discard();
+    } else if (this->doc) {
+        fs::path docPath;
+        this->doc->lock_shared();
+        docPath = this->doc->getEvMetadataFilename();
+        this->doc->unlock_shared();
+        if (!docPath.empty()) {
+            this->journal->start(docPath);
+        }
+    }
+
     if (mode == AutosaveMode::ON_CHANGE) {
         // Switching to ON_CHANGE while the document is dirty should save right away.
         this->scheduleOnChangeAutosave();
@@ -522,6 +543,22 @@ void Control::scheduleOnChangeAutosave() {
     }
 
     const int intervalMs = this->settings->getAutosaveOnChangeDelayMs();
+
+    // With the crash journal active, every change is already durable (page snapshot). A full
+    // document checkpoint is then only needed after an idle period, not on every stroke: this
+    // avoids rewriting the whole .xopp every few hundred milliseconds while writing.
+    if (this->journal && this->journal->isActive()) {
+        constexpr long long kMaxCheckpointAgeMs = 30000;
+        const long long sinceWrite = msSince(now, state.writeUs);
+        if (sinceWrite >= kMaxCheckpointAgeMs) {
+            this->flushOnChangeAutosave();
+            return;
+        }
+        this->cancelOnChangeAutosaveTimer();
+        this->autosaveOnChangeTimeout = g_timeout_add(2000, &Control::onAutosaveOnChangeTimeout, this);
+        return;
+    }
+
     if (Settings::autosaveOnChangeShouldWrite(true, false, msSince(now, state.writeUs), intervalMs)) {
         this->flushOnChangeAutosave();
         return;
@@ -977,6 +1014,10 @@ void Control::deletePage() {
 
     scrollHandler->scrollToPage(pNr);
     this->win->getXournal()->forceUpdatePagenumbers();
+
+    // Page snapshots cannot represent a removed page: the journal is dropped and a full
+    // checkpoint is queued.
+    this->journal->markStructureChanged();
 }
 
 void Control::duplicatePage() {
@@ -1021,6 +1062,7 @@ void Control::movePageTowardsBeginning() {
     this->firePageSelected(currentPageNo - 1);
 
     this->getScrollHandler()->scrollToPage(currentPageNo - 1);
+    this->journal->markStructureChanged();
 }
 
 
@@ -1056,6 +1098,7 @@ void Control::movePageTowardsEnd() {
     this->firePageSelected(currentPageNo + 1);
 
     this->getScrollHandler()->scrollToPage(currentPageNo + 1);
+    this->journal->markStructureChanged();
 }
 
 /// Remove mnemonic indicators in menu labels
@@ -1158,6 +1201,7 @@ void Control::insertPage(const PageRef& page, size_t position, bool shouldScroll
     }
 
     updatePageActions();
+    this->journal->markStructureChanged();
 }
 
 void Control::gotoPage() {
@@ -1407,8 +1451,21 @@ void Control::undoRedoChanged() {
 }
 
 void Control::undoRedoPageChanged(PageRef page) {
+    if (!page) {
+        return;
+    }
     if (std::find(begin(this->changedPages), end(this->changedPages), page) == end(this->changedPages)) {
-        this->changedPages.emplace_back(std::move(page));
+        this->changedPages.push_back(page);
+    }
+
+    // The page journal needs the page index; only compute it while a journal is active.
+    if (this->journal && this->journal->isActive()) {
+        this->doc->lock_shared();
+        const size_t index = this->doc->indexOf(page);
+        this->doc->unlock_shared();
+        if (index != npos) {
+            this->journal->markPage(index);
+        }
     }
 }
 
@@ -1817,14 +1874,29 @@ void Control::replaceDocument(std::unique_ptr<Document> doc, int scrollToPage) {
 }
 
 void Control::openXoppFile(fs::path filepath, int scrollToPage, std::function<void(bool)> callback) {
+    // A matching crash journal is replayed into a temporary document next to the base file.
+    // The recovery is transparent: the document is opened as usual but marked as modified so
+    // the user can checkpoint it (or discard it) explicitly.
+    fs::path recoveredPath = JournalManager::tryRecoverToTemp(filepath);
+    const bool recovered = !recoveredPath.empty();
+    const fs::path loadPath = recovered ? recoveredPath : filepath;
+
     LoadHandler loadHandler;
-    std::unique_ptr<Document> doc(loadHandler.loadDocument(filepath));
+    std::unique_ptr<Document> doc(loadHandler.loadDocument(loadPath));
 
     if (!doc) {
+        if (recovered) {
+            JournalManager::cleanupRecoveryFiles(recoveredPath);
+        }
         string msg = FS(_F("Error opening file \"{1}\"") % filepath.u8string()) + "\n" + loadHandler.getLastError();
         XojMsgBox::showErrorToUser(this->getGtkWindow(), msg);
         callback(false);
         return;
+    }
+
+    if (recovered) {
+        // The document must keep its real path: the recovery file is temporary.
+        doc->setFilepath(filepath);
     }
 
     std::optional<MissingPdfData> missingPdf;
@@ -1832,9 +1904,17 @@ void Control::openXoppFile(fs::path filepath, int scrollToPage, std::function<vo
         missingPdf = {loadHandler.isAttachedPdfMissing(), loadHandler.getMissingPdfFilename()};
     }
 
-    auto afterOpen = [ctrl = this, missingPdf = std::move(missingPdf), doc = std::move(doc), filepath,
-                      scrollToPage]() mutable {
+    auto afterOpen = [ctrl = this, missingPdf = std::move(missingPdf), doc = std::move(doc), filepath, scrollToPage,
+                      recovered, recoveredPath]() mutable {
         ctrl->replaceDocument(std::move(doc), scrollToPage);
+
+        if (recovered) {
+            JournalManager::cleanupRecoveryFiles(recoveredPath);
+            // Restored but not yet written back: mark the document as modified so closing it
+            // offers a save and the next checkpoint clears the journal.
+            ctrl->getUndoRedoHandler()->addUndoAction(std::make_unique<EmergencySaveRestore>());
+            g_message("XOPP-PERSIST: journal recovery applied to \"%s\"", filepath.string().c_str());
+        }
 
         if (missingPdf && (missingPdf->wasPdfAttached || !missingPdf->missingFileName.empty())) {
             // give the user a second chance to select a new PDF filepath, or to discard the PDF
@@ -2019,6 +2099,14 @@ void Control::fileLoaded(int scrollToPage) {
     win->getXournal()->forceUpdatePagenumbers();
     getCursor()->updateCursor();
     updatePageActions();
+
+    // Start (or adopt) the crash journal for this document. When autosave is disabled the user
+    // explicitly opted out of background persistence, so no journal is kept either.
+    if (!filepath.empty() && settings->getAutosaveMode() != AutosaveMode::OFF) {
+        this->journal->start(filepath);
+    } else {
+        this->journal->discard();
+    }
 }
 
 enum class MissingPdfDialogOptions : gint { USE_PROPOSED, SELECT_OTHER, REMOVE, CANCEL };
@@ -2447,6 +2535,9 @@ void Control::close(std::function<void(bool)> callback, const bool allowDestroy,
 void Control::closeDocument() {
     // A queued autosave would otherwise run against the next document.
     this->persistence->clearPending();
+    // The document is going away: a journal for it is only useful if it was just recovered and
+    // still needs a checkpoint. close()/save() have already checkpointed before this point.
+    this->journal->discard();
 
     this->undoRedo->clearContents();
 
@@ -2852,7 +2943,30 @@ auto Control::getScheduler() const -> XournalScheduler* { return this->scheduler
 
 auto Control::getPersistence() const -> PersistenceService* { return this->persistence.get(); }
 
+auto Control::getJournal() const -> JournalManager* { return this->journal.get(); }
+
 auto Control::getSaveMutex() -> std::mutex& { return this->saveMutex; }
+
+void Control::requestPersistenceCheckpoint() {
+    if (!this->doc) {
+        return;
+    }
+    g_message("XOPP-PERSIST: queue checkpoint");
+    auto* job = new AutosaveJob(this);
+    this->persistence->submit(job);
+}
+
+void Control::notifyCheckpointStarting() {
+    if (this->journal) {
+        this->journal->checkpointStarting();
+    }
+}
+
+void Control::notifyCheckpointCompleted() {
+    if (this->journal) {
+        this->journal->checkpointCompleted();
+    }
+}
 
 auto Control::getWindow() const -> MainWindow* { return this->win; }
 

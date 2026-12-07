@@ -155,12 +155,15 @@ void AutosaveJob::run() {
 
     control->getUndoRedoHandler()->documentAutosaved();
     const gint64 autosaveStart = g_get_monotonic_time();
+    control->notifyCheckpointStarting();
 
     std::string inPlaceError;
     if (inPlace) {
         if (writeTo(docPath, true)) {
             auto* undo = control->getUndoRedoHandler();
             undo->documentSaved();
+            // The base file is now the new truth: the page journal for it can be truncated.
+            control->notifyCheckpointCompleted();
             g_message("XOPP-AUTOSAVE: in-place success \"%s\" in %.1fms (modified flag cleared; undo canUndo=%d "
                       "canRedo=%d isChangedAutosave=%d)",
                       docPath.string().c_str(), (g_get_monotonic_time() - autosaveStart) / 1000.0,

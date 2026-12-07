@@ -56,3 +56,20 @@ private:
     std::string buffer;
     int compressionLevel = 1;
 };
+
+/**
+ * In-memory output stream, used to serialize a single page for the persistence journal.
+ */
+class StringOutputStream: public OutputStream {
+public:
+    StringOutputStream() = default;
+    ~StringOutputStream() override = default;
+
+    void write(const char* data, size_t len) override { this->buffer.append(data, len); }
+    void close() override {}
+
+    const std::string& str() const { return this->buffer; }
+
+private:
+    std::string buffer;
+};
