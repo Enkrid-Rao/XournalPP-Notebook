@@ -3,6 +3,18 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-07 — **P20 已部署(M0 + M1 + 输入守卫)**
+
+- 部署目标:`C:\Program Files\Xournal++ Notebook`;安装版 `xournalpp.exe`
+  139,920,333 B,SHA-256 `8D5EAB789B4C2F40A34D12815B841DF12656E575FB828D6C320F6C4B769AD8BF`;
+  P18 备份在 `D:\Temp\xournalpp-p18-backup.exe`。
+- 隔离环境用安装版验证:journal 崩溃恢复(页笔数 861→862)、检查点重绑哈希、
+  `all` selftest **26/26**;二进制无 `XOPP-PERSIST-TEST` 钩子。
+- 证据:`build/evidence/P20-deploy-{recovery,selftest}.log`。
+- 用户侧下一步:把自动保存设为「更改时」即可启用 journal+检查点新管线。
+- 待办:M2 检查点序列化加速、fsync、M3 1000 点崩溃矩阵。
+
+---
 ## 2026-12-07 — **P20 M1:页级持久化日志 + 崩溃恢复(已实现并验证)**
 
 - 新增 `JournalManager`:状态目录下的页级 journal,头绑定基准 `.xopp` 的 SHA-256,
