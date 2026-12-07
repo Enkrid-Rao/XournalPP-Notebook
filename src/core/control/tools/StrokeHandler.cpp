@@ -66,8 +66,53 @@ auto StrokeHandler::onMotionNotifyEvent(const PositionInputData& pos, double zoo
         return true;
     }
 
+    if (this->suppressStrokeUntilRelease) {
+        return true;
+    }
+
+    // A gap of >150 ms with a large jump is not a real pen movement: it is the process being
+    // descheduled (Defender scan, I/O, driver stall) and the queued events being replayed. If we
+    // drew it, the two ends would be connected by a long straight "smudge". Keep the ink drawn
+    // before the gap, then ignore the rest of this press.
+    if (this->hasLastInput && pos.timestamp != 0 && this->lastInputTimestamp != 0) {
+        const gint32 dt = static_cast<gint32>(pos.timestamp - this->lastInputTimestamp);
+        const double dx = pos.x - this->lastInputX;
+        const double dy = pos.y - this->lastInputY;
+        if (dt > 150 && dx * dx + dy * dy > 40.0 * 40.0) {
+            g_message("XOPP-INPUT: input gap %d ms, distance %.1f px; committing stroke and suppressing tail", dt,
+                      std::sqrt(dx * dx + dy * dy));
+            this->commitStrokeOnInputGap();
+            this->suppressStrokeUntilRelease = true;
+            return true;
+        }
+    }
+    this->lastInputTimestamp = pos.timestamp;
+    this->lastInputX = pos.x;
+    this->lastInputY = pos.y;
+    this->hasLastInput = true;
+
     stabilizer->processEvent(pos);
     return true;
+}
+
+void StrokeHandler::commitStrokeOnInputGap() {
+    if (!this->stroke) {
+        return;
+    }
+    finalizeStroke(0.0);
+
+    Layer* layer = page->getSelectedLayer();
+    UndoRedoHandler* undo = control->getUndoRedoHandler();
+    undo->addUndoAction(std::make_unique<InsertUndoAction>(page, layer, stroke.get()));
+
+    auto ptr = stroke.get();
+    Document* doc = control->getDocument();
+    doc->lock();
+    layer->addElement(std::move(stroke));
+    doc->unlock();
+
+    this->viewPool->dispatchAndClear(xoj::view::StrokeToolView::FINALIZATION_REQUEST, Range());
+    page->fireElementChanged(ptr);
 }
 
 void StrokeHandler::paintTo(Point point) {
@@ -125,6 +170,8 @@ void StrokeHandler::drawSegmentTo(const Point& point) {
 }
 
 void StrokeHandler::onSequenceCancelEvent() {
+    this->suppressStrokeUntilRelease = false;
+    this->hasLastInput = false;
     if (this->stroke) {
         this->viewPool->dispatchAndClear(xoj::view::StrokeToolView::CANCELLATION_REQUEST,
                                          Range(this->stroke->boundingRect()));
@@ -161,6 +208,11 @@ void StrokeHandler::finalizeStroke(double pressure) {
 }
 
 void StrokeHandler::onButtonReleaseEvent(const PositionInputData& pos, double zoom) {
+    if (this->suppressStrokeUntilRelease) {
+        this->suppressStrokeUntilRelease = false;
+        this->hasLastInput = false;
+        return;
+    }
     if (!stroke) {
         return;
     }
@@ -262,6 +314,12 @@ void StrokeHandler::strokeRecognizerDetected(std::unique_ptr<Stroke> recognized,
 
 void StrokeHandler::onButtonPressEvent(const PositionInputData& pos, double zoom) {
     xoj_assert(!stroke);
+
+    this->suppressStrokeUntilRelease = false;
+    this->hasLastInput = true;
+    this->lastInputTimestamp = pos.timestamp;
+    this->lastInputX = pos.x;
+    this->lastInputY = pos.y;
 
     this->buttonDownPoint.x = pos.x / zoom;
     this->buttonDownPoint.y = pos.y / zoom;

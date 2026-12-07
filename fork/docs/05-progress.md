@@ -18,7 +18,16 @@
   `all` **26/26**。
 - 证据:`build/evidence/P20-M1-*.log`(待补)、`fork/diagnostics/`。
 - 待办:M2 检查点序列化加速(~300 ms/4.3 MB)、fsync、M3 1000 点崩溃矩阵、
-  输入断点守卫、恢复提示 UI。
+  恢复提示 UI。
+
+### 2026-12-07 — 输入断点守卫(防「突然滑动/污渍」)
+
+- `StrokeHandler`:记录 motion 时间戳/坐标;相邻事件 Δt>150 ms 且位移 >40 px 时,
+  提交已画笔迹、抑制本次按压剩余事件,不再把停顿前后连成直线;日志
+  `XOPP-INPUT: input gap ...`。
+- 同时修复 autosave 后标题栏 `*` 不刷新的问题(`onAutosaveJobFinished → updateWindowTitle`)。
+- `all` selftest **26/26**。
+- 待办:M2/M3(见 14 方案)与安装包部署。
 
 ---
 ## 2026-12-06 — **P20:持久化内核重构方案(变更日志 + 后台检查点)**

@@ -605,6 +605,8 @@ void Control::flushOnChangeAutosave() {
 void Control::onAutosaveJobFinished() {
     AutosaveState& state = autosaveState[this];
     state.writeQueued = false;
+    // The autosave cleared the modified flag; refresh the "*" in the title bar.
+    this->updateWindowTitle();
     if (!this->settings || !this->undoRedo) {
         return;
     }

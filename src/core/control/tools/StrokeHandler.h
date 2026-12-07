@@ -88,6 +88,12 @@ protected:
     /// Finalizes the stroke using the provided pressure as last point
     void finalizeStroke(double pressure);
 
+    /**
+     * A long input gap (OS/Defender/tablet stall) must not be drawn as a straight line.
+     * Commit the ink collected so far and suppress the rest of the current press.
+     */
+    void commitStrokeOnInputGap();
+
 protected:
     Point buttonDownPoint;  // used for tapSelect and filtering - never snapped to grid.
     SnapToGridInputHandler snappingHandler;
@@ -95,6 +101,12 @@ protected:
     bool hasPressure;
 
 private:
+    guint32 lastInputTimestamp = 0;
+    double lastInputX = 0.0;
+    double lastInputY = 0.0;
+    bool hasLastInput = false;
+    bool suppressStrokeUntilRelease = false;
+
     /**
      * @brief Pointer to the Stabilizer instance
      */
