@@ -8,11 +8,13 @@
 - GitHub Release 已发布:`v1.3.8-notebook.5`,安装包 64,661,168 B,
   SHA-256 `f40bdd39…`;包含 P20 持久化内核、P18 阅读位置、A4 即时保存、P17 侧栏细节。
 - 新增 `fork/docs/15-markdown-katex.md`:评估「VSCode 写 Markdown → 粘贴 → KaTeX 渲染」。
-  - 结论:不做富文本内核;做「整块渲染图片 + 源码属性」的标准 Image 元素,
-    双击可改源码重渲染;不拆成文本+公式多元素。
-  - 推荐渲染层:无头 Edge/WebView2 + 本地 KaTeX/marked(Windows 自带 Edge);
-    无 Edge 时回退现有 LaTeX 管线。
-  - 里程碑 P0 渲染 spike(1–2 天)→ P1 粘贴即图片(3–5 天)→ P2 源码编辑(3–4 天)→ P3 打磨。
+  - 用户指出关键缺陷:公式/小图片作为自由元素必须手动摆放,无法进入文字流。
+  - 方案修订为 **Markdown 文本块**:整段文字+内联公式作为一个块元素,块内自动排版,
+    公式不是独立元素;整段粘贴/双击块编辑;标准 `<image>` + 源码属性兼容旧版。
+  - 渲染层:WebView2/无头 Edge + 本地 KaTeX/marked;无 Edge 时回退现有 LaTeX 管线;
+    不启动富文本内核改造。
+  - 里程碑 P0 块排版 spike(2–3 天)→ P1 MarkdownBlock 整段粘贴/Text 转换(4–6 天)→
+    P2 块编辑器(1–2 周)→ P3 画布内编辑器/打磨。
 - 待拍板后开始 P0/P1。
 
 ---
@@ -907,3 +909,4 @@ P1:新增 `SidebarNotebook` 空标签 + `Sidebar.cpp` 一行,验证补丁点能�
 - [x] A3:VS Code 风格四模式(off / on change / after delay / on window change)。
 - [x] A4:「更改时」事件驱动即时保存 + 0.1–10 s 可调节流(默认 0.3 s)。
 - [-] A2:空闲防抖(编辑停止后 3 秒保存)—— 已被 A4 + `AFTER_DELAY` 覆盖,不做。
+
