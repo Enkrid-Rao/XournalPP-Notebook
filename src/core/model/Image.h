@@ -77,6 +77,10 @@ public:
 
     [[maybe_unused]] GdkPixbufFormat* getImageFormat() const;
 
+    /// Markdown source for a pasted Markdown/KaTeX block (empty for ordinary images).
+    void setMarkdownSource(std::string source) { this->markdownSource = std::move(source); }
+    const std::string& getMarkdownSource() const { return this->markdownSource; }
+
     static constexpr std::pair<int, int> NOSIZE = std::make_pair(-1, -1);
 
 public:
@@ -96,4 +100,7 @@ private:
     mutable std::pair<int, int> imageSize = {-1, -1};
 
     std::string data;
+
+    /// Non-empty when this image is a Markdown/KaTeX block (stored as an XML attribute).
+    std::string markdownSource;
 };

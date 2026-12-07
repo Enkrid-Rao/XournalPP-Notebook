@@ -706,6 +706,15 @@ void LoadHandler::parseImage() {
     this->image->setY(top);
     this->image->setWidth(right - left);
     this->image->setHeight(bottom - top);
+
+    if (const char* source = LoadHandlerHelper::getAttrib("xopp-md-source", true, this); source != nullptr) {
+        gsize sourceLen = 0;
+        guchar* decoded = g_base64_decode(source, &sourceLen);
+        if (decoded) {
+            this->image->setMarkdownSource(std::string(reinterpret_cast<const char*>(decoded), sourceLen));
+            g_free(decoded);
+        }
+    }
 }
 
 void LoadHandler::parseTexImage() {

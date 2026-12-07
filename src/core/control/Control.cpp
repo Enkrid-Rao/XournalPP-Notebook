@@ -1,6 +1,7 @@
 #include "Control.h"
 
 #include <algorithm>  // for max
+#include <cmath>      // for lround
 #include <cstdlib>    // for size_t
 #include <exception>  // for exce...
 #include <functional>  // for bind
@@ -9,6 +10,7 @@
 #include <optional>    // for opti...
 #include <regex>       // for regex
 #include <string>      // for string
+#include <thread>      // for thread
 #include <unordered_map>  // for autosave runtime state
 #include <utility>     // for move
 
@@ -22,6 +24,7 @@
 #include "control/ToolHandler.h"                                 // for Tool...
 #include "control/actions/ActionDatabase.h"                      // for Acti...
 #include "control/JournalManager.h"                              // for JournalManager
+#include "markdown/MarkdownRenderer.h"                           // for MarkdownRenderer
 #include "control/jobs/AutosaveJob.h"                            // for Auto...
 #include "control/jobs/PersistenceService.h"                     // for PersistenceService
 #include "control/jobs/BaseExportJob.h"                          // for Base...
@@ -193,6 +196,189 @@ gboolean onWindowFocusOut(GtkWidget*, GdkEventFocus*, Control* c) {
     return FALSE;
 }
 
+struct MarkdownTarget {
+    size_t pageNr = 0;
+    double x = 0;
+    double y = 0;
+};
+
+/// Estimate the page background luminance (0 black .. 1 white) for automatic text colour.
+/// Returns -1 when the background cannot be sampled.
+auto pageBackgroundLuminance(PageRef page, Document* doc) -> double {
+    if (!page) {
+        return -1;
+    }
+    const PageType& type = page->getBackgroundType();
+
+    if (type.isImagePage()) {
+        const GdkPixbuf* source = page->getBackgroundImage().getPixbuf();
+        if (!source) {
+            return -1;
+        }
+        GdkPixbuf* small = gdk_pixbuf_scale_simple(source, 24, 24, GDK_INTERP_BILINEAR);
+        if (!small) {
+            return -1;
+        }
+        const int channels = gdk_pixbuf_get_n_channels(small);
+        const int stride = gdk_pixbuf_get_rowstride(small);
+        const guchar* pixels = gdk_pixbuf_read_pixels(small);
+        double sum = 0;
+        int count = 0;
+        for (int y = 0; y < 24; ++y) {
+            for (int x = 0; x < 24; ++x) {
+                const guchar* p = pixels + y * stride + x * channels;
+                const double alpha = channels >= 4 ? p[3] / 255.0 : 1.0;
+                // Composite over a white page.
+                const double r = p[0] * alpha + 255.0 * (1.0 - alpha);
+                const double g = p[1] * alpha + 255.0 * (1.0 - alpha);
+                const double b = p[2] * alpha + 255.0 * (1.0 - alpha);
+                sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+                ++count;
+            }
+        }
+        g_object_unref(small);
+        return count > 0 ? sum / count : -1;
+    }
+
+    if (type.isPdfPage() && page->getPdfPageNr() != npos) {
+        XojPdfPageSPtr pdf = doc ? doc->getPdfPage(page->getPdfPageNr()) : nullptr;
+        if (!pdf) {
+            return -1;
+        }
+        constexpr int size = 24;
+        cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, size, size);
+        cairo_t* cr = cairo_create(surface);
+        const double pw = page->getWidth();
+        const double ph = page->getHeight();
+        if (pw > 0 && ph > 0) {
+            cairo_scale(cr, size / pw, size / ph);
+            pdf->render(cr);
+        }
+        cairo_surface_flush(surface);
+        const unsigned char* data = cairo_image_surface_get_data(surface);
+        const int stride = cairo_image_surface_get_stride(surface);
+        double sum = 0;
+        int count = 0;
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                const unsigned char* p = data + y * stride + x * 4;  // BGRA (little endian ARGB32)
+                const double alpha = p[3] / 255.0;
+                const double b = p[0] * alpha + 255.0 * (1.0 - alpha);
+                const double g = p[1] * alpha + 255.0 * (1.0 - alpha);
+                const double r = p[2] * alpha + 255.0 * (1.0 - alpha);
+                sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+                ++count;
+            }
+        }
+        cairo_destroy(cr);
+        cairo_surface_destroy(surface);
+        return count > 0 ? sum / count : -1;
+    }
+
+    return Util::as_grayscale_color(page->getBackgroundColor());
+}
+
+/// Use the pointer position if it is over a page, otherwise the center of the visible page area.
+auto findMarkdownTarget(Control* c) -> MarkdownTarget {
+    MarkdownTarget target;
+    const auto current = c->getCurrentPageNo();
+    target.pageNr = current == npos ? 0 : current;
+
+    if (!c->getWindow() || !c->getWindow()->getXournal()) {
+        return target;
+    }
+    XournalView* xv = c->getWindow()->getXournal();
+    if (!xv->getWidget() || !gtk_widget_get_realized(xv->getWidget())) {
+        return target;
+    }
+
+    int wx = 0;
+    int wy = 0;
+    gtk_widget_get_pointer(xv->getWidget(), &wx, &wy);
+    const auto& views = xv->getViewPages();
+    for (size_t i = 0; i < views.size(); ++i) {
+        const XojPageView* view = views[i].get();
+        const double zoom = view->getZoom();
+        if (zoom <= 0) {
+            continue;
+        }
+        const double vx = view->getX();
+        const double vy = view->getY();
+        const double vw = view->getWidth() * zoom;
+        const double vh = view->getHeight() * zoom;
+        if (wx >= vx && wx < vx + vw && wy >= vy && wy < vy + vh) {
+            target.pageNr = i;
+            target.x = (wx - vx) / zoom;
+            target.y = (wy - vy) / zoom;
+            return target;
+        }
+    }
+
+    double x = 0;
+    double y = 0;
+    xv->getPasteTarget(x, y);
+    target.x = x;
+    target.y = y;
+    return target;
+}
+
+void setMarkdownBusyCursor(Control* c, bool busy) {    if (!c->getWindow()) {
+        return;
+    }
+    XournalView* xv = c->getWindow()->getXournal();
+    if (!xv || !xv->getWidget()) {
+        return;
+    }
+    GdkWindow* window = gtk_widget_get_window(xv->getWidget());
+    if (!window) {
+        return;
+    }
+    if (busy) {
+        GdkCursor* cursor = gdk_cursor_new_for_display(gdk_window_get_display(window), GDK_WATCH);
+        gdk_window_set_cursor(window, cursor);
+        g_object_unref(cursor);
+    } else {
+        gdk_window_set_cursor(window, nullptr);
+        if (c->getCursor()) {
+            c->getCursor()->updateCursor();
+        }
+    }
+}
+
+struct MarkdownRenderPayload {
+    Control* control = nullptr;
+    std::shared_ptr<std::atomic_bool> alive;
+    std::string source;
+    int pageNr = -1;
+    double pasteX = 0;
+    double pasteY = 0;
+    int cssWidth = 700;
+    std::string textColor;
+    MarkdownRenderer::Result result;
+};
+
+auto onMarkdownRenderFinished(gpointer data) -> gboolean {
+    std::unique_ptr<MarkdownRenderPayload> payload(static_cast<MarkdownRenderPayload*>(data));
+    if (!payload->alive || !payload->alive->load()) {
+        return G_SOURCE_REMOVE;
+    }
+
+    Control* ctrl = payload->control;
+    ctrl->finishMarkdownRender();
+    setMarkdownBusyCursor(ctrl, false);
+
+    if (!payload->result.error.empty()) {
+        g_warning("XOPP-MARKDOWN: render failed: %s", payload->result.error.c_str());
+        XojMsgBox::showErrorToUser(ctrl->getGtkWindow(), payload->result.error);
+        return G_SOURCE_REMOVE;
+    }
+
+    ctrl->insertMarkdownBlock(std::move(payload->result.png), payload->result.width, payload->result.height,
+                              payload->result.scale, payload->source, payload->pageNr, payload->pasteX,
+                              payload->pasteY);
+    return G_SOURCE_REMOVE;
+}
+
 }  // namespace
 Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool disableAudio): gtkApp(gtkApp) {
     this->undoRedo = new UndoRedoHandler(this);
@@ -256,6 +442,7 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool di
 }
 
 Control::~Control() {
+    this->markdownAlive->store(false);
     // Cancel any AutosaveJob completion idle that is still in flight before tearing down.
     if (this->autosaveLifetime) {
         this->autosaveLifetime->alive = false;
@@ -2714,8 +2901,148 @@ void Control::clipboardPaste(ElementPtr e) {
     win->getXournal()->setSelection(sel.release());
 }
 
-void Control::registerPluginToolButtons(ToolMenuHandler* toolMenuHandler) {
-    pluginController->registerToolButtons(toolMenuHandler);
+void Control::pasteMarkdownBlock() {
+    GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+    gchar* text = gtk_clipboard_wait_for_text(clipboard);
+    if (!text) {
+        XojMsgBox::showErrorToUser(getGtkWindow(), _("The clipboard does not contain text."));
+        return;
+    }
+    std::string source(text);
+    g_free(text);
+    pasteMarkdownSource(source);
+}
+
+void Control::pasteMarkdownSource(const std::string& source) {
+    if (source.empty()) {
+        XojMsgBox::showErrorToUser(getGtkWindow(), _("The clipboard text is empty."));
+        return;
+    }
+    if (!this->tryStartMarkdownRender()) {
+        g_message("XOPP-MARKDOWN: render already in progress");
+        return;
+    }
+
+    const std::string availability = MarkdownRenderer::getAvailabilityError();
+    if (!availability.empty()) {
+        this->finishMarkdownRender();
+        XojMsgBox::showErrorToUser(getGtkWindow(), availability);
+        return;
+    }
+
+    const MarkdownTarget target = findMarkdownTarget(this);
+    const size_t pageNr = target.pageNr;
+    if (!this->doc || !this->win) {
+        this->finishMarkdownRender();
+        XojMsgBox::showErrorToUser(getGtkWindow(), _("Open a page before pasting a Markdown block."));
+        return;
+    }
+
+    double pageWidth = 0;
+    double pageHeight = 0;
+    std::string textColor = "#111111";
+    this->doc->lock_shared();
+    PageRef page = pageNr < this->doc->getPageCount() ? this->doc->getPage(pageNr) : nullptr;
+    if (page) {
+        pageWidth = page->getWidth();
+        pageHeight = page->getHeight();
+        const double luminance = pageBackgroundLuminance(page, this->doc);
+        if (luminance >= 0 && luminance < 0.5) {
+            textColor = "#f2f2f2";
+        }
+    }
+    this->doc->unlock_shared();
+
+    if (!page || pageWidth <= 0 || pageHeight <= 0) {
+        this->finishMarkdownRender();
+        return;
+    }
+
+    const double margin = std::min(36.0, pageWidth * 0.06);
+    const double blockWidth = std::max(80.0, pageWidth - 2 * margin);
+    const int cssWidth =
+            static_cast<int>(std::clamp<long>(std::lround(blockWidth * 96.0 / 72.0), 200L, 1600L));
+
+    auto* payload = new MarkdownRenderPayload{this, this->markdownAlive, source, static_cast<int>(pageNr), target.x,
+                                              target.y, cssWidth, textColor, {}};
+    setMarkdownBusyCursor(this, true);
+    g_message("XOPP-MARKDOWN: rendering %zu bytes at css width %d", source.size(), cssWidth);
+
+    std::thread([payload]() {
+        payload->result = MarkdownRenderer::render(payload->source, payload->cssWidth, payload->textColor, 2);
+        g_idle_add(onMarkdownRenderFinished, payload);
+    }).detach();
+}
+
+void Control::insertMarkdownBlock(std::string png, int pxWidth, int pxHeight, int scale, const std::string& source,
+                                  int pageNr, double pasteX, double pasteY) {
+    if (png.empty() || pxWidth <= 0 || pxHeight <= 0) {
+        return;
+    }
+
+    if (!this->doc || !this->win) {
+        return;
+    }
+
+    this->doc->lock_shared();
+    PageRef page = pageNr >= 0 && static_cast<size_t>(pageNr) < this->doc->getPageCount()
+                           ? this->doc->getPage(static_cast<size_t>(pageNr))
+                           : nullptr;
+    Layer* layer = page ? page->getSelectedLayer() : nullptr;
+    const double pageWidth = page ? page->getWidth() : 0;
+    const double pageHeight = page ? page->getHeight() : 0;
+    this->doc->unlock_shared();
+
+    if (!page || !layer) {
+        return;
+    }
+
+    const double margin = std::min(36.0, pageWidth * 0.06);
+    const double maxWidth = std::max(80.0, pageWidth - 2 * margin);
+    const double maxHeight = std::max(80.0, pageHeight - 2 * margin);
+    // Keep the CSS font size consistent with the page: 96 CSS px = 72 document points.
+    double width = (static_cast<double>(pxWidth) / static_cast<double>(std::max(1, scale))) * (72.0 / 96.0);
+    double height = width * static_cast<double>(pxHeight) / static_cast<double>(pxWidth);
+    if (width > maxWidth) {
+        width = maxWidth;
+        height = width * static_cast<double>(pxHeight) / static_cast<double>(pxWidth);
+    }
+    if (height > maxHeight) {
+        height = maxHeight;
+        width = height * static_cast<double>(pxWidth) / static_cast<double>(pxHeight);
+    }
+
+    auto image = std::make_unique<Image>();
+    image->setImage(std::move(png));
+    image->setMarkdownSource(source);
+    image->setWidth(width);
+    image->setHeight(height);
+
+    const double minX = margin;
+    const double minY = margin;
+    const double maxY = std::max(minY, pageHeight - height - margin);
+    (void)pasteX;  // A paragraph always starts at the text margin; only the vertical position follows the paste target.
+    // A Markdown block is a paragraph: align its left edge to the page text margin, and use the
+    // paste target only for the vertical position so the user never has to place formulas.
+    image->setX(minX);
+    image->setY(std::clamp(pasteY - 20.0, minY, maxY));
+
+    this->undoRedo->addUndoAction(std::make_unique<InsertUndoAction>(page, layer, image.get()));
+    auto* imagePtr = image.get();
+    Document* doc = this->doc;
+    doc->lock();
+    layer->addElement(std::move(image));
+    doc->unlock();
+    page->fireElementChanged(imagePtr);
+
+    g_message("XOPP-MARKDOWN: inserted Markdown block page=%d width=%.1f height=%.1f", pageNr, width, height);
+}
+
+auto Control::tryStartMarkdownRender() -> bool { return !this->markdownRenderInFlight.exchange(true); }
+
+void Control::finishMarkdownRender() { this->markdownRenderInFlight = false; }
+
+void Control::registerPluginToolButtons(ToolMenuHandler* toolMenuHandler) {    pluginController->registerToolButtons(toolMenuHandler);
 }
 
 void Control::clipboardPasteXournal(ObjectInputStream& in) {

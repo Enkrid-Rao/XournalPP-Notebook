@@ -204,6 +204,15 @@ void SaveHandler::visitLayer(XmlNode* page, const Layer* l) {
             image->setAttrib("top", i->getY());
             image->setAttrib("right", i->getX() + i->getElementWidth());
             image->setAttrib("bottom", i->getY() + i->getElementHeight());
+
+            if (!i->getMarkdownSource().empty()) {
+                gchar* source = g_base64_encode(reinterpret_cast<const guchar*>(i->getMarkdownSource().data()),
+                                                i->getMarkdownSource().size());
+                if (source) {
+                    image->setAttrib("xopp-md-source", source);
+                    g_free(source);
+                }
+            }
         } else if (e->getType() == ELEMENT_TEXIMAGE) {
             auto* i = dynamic_cast<const TexImage*>(e);
             auto* image = new XmlTexNode("teximage", std::string(i->getBinaryData()));

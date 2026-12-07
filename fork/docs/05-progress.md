@@ -3,6 +3,22 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-07 — **P21 P1:Markdown + KaTeX 粘贴块已实现**
+
+- 新入口:**编辑 → 粘贴为 Markdown (KaTeX)** / **Ctrl+Shift+M**。
+  剪贴板整段 Markdown(含 `$...$`)→ 无头 Edge + marked/KaTeX → 透明 PNG →
+  一个标准 `<image>` 元素 + `xopp-md-source` 源码属性。
+- 块内文字与公式自动排版;公式不是独立元素;块左对齐页边距,纵向跟随鼠标;
+  整块移动/缩放/删除/撤销;不再手摆公式。
+- 自动文字颜色:纯色页灰度、图片背景采样、PDF 背景 24×24 渲染采样,深色页自动浅色字;
+  透明背景,网格/PDF 背景透出。
+- 资源:`resources/markdown/`(marked 18、KaTeX、字体、许可证);CMake 安装到
+  `share/xournalpp/resources/markdown`。
+- 验证:浅色网格页、深色固体页、VSCode 剪贴板、Ctrl+Shift+M、插入/自动保存/Ctrl+Z、
+  `all` selftest **26/26**;安装版随后部署。
+- 待办 P2:双击块源码编辑器/原位替换(自定义 Undo)、选中块用剪贴板替换、结果缓存。
+
+---
 ## 2026-12-07 — **发布 1.3.8-notebook.5 + Markdown/KaTeX 方案评估**
 
 - GitHub Release 已发布:`v1.3.8-notebook.5`,安装包 64,661,168 B,

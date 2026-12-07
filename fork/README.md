@@ -63,6 +63,7 @@ C:\msys64\usr\bin\bash.exe -lc "bash /d/Projects/XournalPP-Notebook/fork/scripts
 | `docs/13-autosave-performance-diagnosis.md` | **P19**:自动保存性能诊断(全量保存/单线程排队/实测数据,补丁式方案已被 P20 取代) |
 | `docs/14-persistence-architecture.md` | **P20**:持久化内核重构方案(变更日志 Journal + 后台检查点 Checkpoint,根治保存卡顿) |
 | `docs/15-markdown-katex.md` | **P21 方案**:Markdown + KaTeX 粘贴渲染(整块图片 + 源码属性,不改文本/公式输入) |
+| `docs/16-markdown-paste.md` | **P21 P1 实现**:Ctrl+Shift+M 整段 Markdown 粘贴成自动排版块;无头 Edge + KaTeX;自动背景/颜色 |
 
 ## 脚本
 

@@ -87,6 +87,11 @@
      <attribute name="action">win.paste</attribute>
      <!-- Paste accelerators are defined in control/actions/ActionProperties.h -->
     </item>
+    <item>
+     <attribute name="label" translatable="yes">Paste as Markdown (KaTeX)</attribute>
+     <attribute name="action">win.paste-markdown</attribute>
+     <attribute name="accel">&lt;Ctrl&gt;&lt;Shift&gt;m</attribute>
+    </item>
    </section>
    <section>
     <item>

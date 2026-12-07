@@ -416,6 +416,20 @@ public:
 
     void clipboardPaste(ElementPtr e);
 
+    /// Render the clipboard text as a Markdown/KaTeX block and insert it as one Image element.
+    void pasteMarkdownBlock();
+
+    /// Render `source` and insert it (used by pasteMarkdownBlock and tests).
+    void pasteMarkdownSource(const std::string& source);
+
+    /// Insert an already rendered Markdown block (PNG) as one Image element.
+    void insertMarkdownBlock(std::string png, int pxWidth, int pxHeight, int scale, const std::string& source,
+                             int pageNr, double pasteX, double pasteY);
+
+    /// Single-render guard for the asynchronous Markdown renderer.
+    bool tryStartMarkdownRender();
+    void finishMarkdownRender();
+
 public:
     void registerPluginToolButtons(ToolMenuHandler* toolMenuHandler);
     inline ActionDatabase* getActionDatabase() const { return actionDB.get(); }
@@ -607,6 +621,10 @@ private:
      * Outlives this Control as long as an AutosaveJob holds a weak reference to it.
      */
     std::shared_ptr<AutosaveLifetime> autosaveLifetime = std::make_shared<AutosaveLifetime>();
+
+    /// Keeps asynchronous Markdown render callbacks from touching a destroyed Control.
+    std::shared_ptr<std::atomic_bool> markdownAlive = std::make_shared<std::atomic_bool>(true);
+    std::atomic_bool markdownRenderInFlight{false};
 
     /**
      * True while an EditSelection exists (its elements are detached from the page meanwhile).

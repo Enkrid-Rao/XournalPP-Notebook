@@ -120,6 +120,22 @@ void addHeadingActions(Control* ctrl, GtkApplicationWindow* win) {
     }
 }
 
+void activatePasteMarkdown(GSimpleAction*, GVariant*, gpointer data) {
+    static_cast<Control*>(data)->pasteMarkdownBlock();
+}
+
+void addMarkdownPasteAction(Control* ctrl, GtkApplicationWindow* win) {
+    GSimpleAction* action = g_simple_action_new("paste-markdown", nullptr);
+    g_signal_connect(G_OBJECT(action), "activate", G_CALLBACK(activatePasteMarkdown), ctrl);
+    g_action_map_add_action(G_ACTION_MAP(win), G_ACTION(action));
+    g_object_unref(action);
+
+    if (GtkApplication* app = gtk_window_get_application(GTK_WINDOW(win)); app) {
+        const char* accels[] = {"<Ctrl><Shift>m", nullptr};
+        gtk_application_set_accels_for_action(app, "win.paste-markdown", accels);
+    }
+}
+
 }  // namespace
 template <Action a, class U = void>
 struct InitiallyEnabled {
@@ -272,6 +288,7 @@ ActionDatabase::ActionDatabase(Control* control):
         control(control), win(GTK_APPLICATION_WINDOW(control->getWindow()->getWindow())) {
     Populator::populate(this);
     addHeadingActions(control, this->win);
+    addMarkdownPasteAction(control, this->win);
     xoppAutosaveSelftestSchedule(control);
 }
 

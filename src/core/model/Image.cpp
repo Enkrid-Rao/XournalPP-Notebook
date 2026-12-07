@@ -44,6 +44,7 @@ auto Image::clone() const -> ElementPtr {
     img->width = this->width;
     img->height = this->height;
     img->data = this->data;
+    img->markdownSource = this->markdownSource;
 
     img->image = cairo_surface_reference(this->image);
     img->snappedBounds = this->snappedBounds;
