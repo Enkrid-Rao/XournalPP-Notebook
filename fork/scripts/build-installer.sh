@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."
 source fork/scripts/env.sh
 export MSYSTEM_PREFIX=/ucrt64
 
-VERSION="1.3.8-notebook.5"
+VERSION="1.3.8-notebook.6"
 OUT="$PWD/build/XournalPP-Notebook-$VERSION-win64-setup.exe"
 
 cd build
@@ -41,4 +41,5 @@ rm -f "$OUT"
 
 sha256sum "$OUT" | tee "$OUT.sha256"
 echo "installer: $OUT"
+
 

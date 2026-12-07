@@ -3,6 +3,18 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-07 — **P21 P1 已部署 + 1.3.8-notebook.6**
+
+- 部署到 `C:\Program Files\Xournal++ Notebook`:安装版 `xournalpp.exe`
+  141,991,678 B,SHA-256 `1025968E…`;Markdown 资源、菜单项、journal 均在安装目录。
+- 安装版验证:剪贴板 Markdown → Ctrl+Shift+M → 约 1.7 s 插入 715×246 透明 PNG,
+  自动保存后 `.xopp` 含 `xopp-md-source`;`all` selftest 26/26。
+- 构建 `XournalPP-Notebook-1.3.8-notebook.6-win64-setup.exe`(65,900,296 B,
+  SHA-256 `1dba6a61…`),发布 `v1.3.8-notebook.6`。
+- 发行说明:`fork/releases/v1.3.8-notebook.6.md`。
+- 待办 P2:双击块源码编辑器/原位替换、结果缓存、深色 PDF 颜色实测。
+
+---
 ## 2026-12-07 — **P21 P1:Markdown + KaTeX 粘贴块已实现**
 
 - 新入口:**编辑 → 粘贴为 Markdown (KaTeX)** / **Ctrl+Shift+M**。
