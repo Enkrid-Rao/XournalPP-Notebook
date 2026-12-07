@@ -3,6 +3,19 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-07 — **发布 1.3.8-notebook.5 + Markdown/KaTeX 方案评估**
+
+- GitHub Release 已发布:`v1.3.8-notebook.5`,安装包 64,661,168 B,
+  SHA-256 `f40bdd39…`;包含 P20 持久化内核、P18 阅读位置、A4 即时保存、P17 侧栏细节。
+- 新增 `fork/docs/15-markdown-katex.md`:评估「VSCode 写 Markdown → 粘贴 → KaTeX 渲染」。
+  - 结论:不做富文本内核;做「整块渲染图片 + 源码属性」的标准 Image 元素,
+    双击可改源码重渲染;不拆成文本+公式多元素。
+  - 推荐渲染层:无头 Edge/WebView2 + 本地 KaTeX/marked(Windows 自带 Edge);
+    无 Edge 时回退现有 LaTeX 管线。
+  - 里程碑 P0 渲染 spike(1–2 天)→ P1 粘贴即图片(3–5 天)→ P2 源码编辑(3–4 天)→ P3 打磨。
+- 待拍板后开始 P0/P1。
+
+---
 ## 2026-12-07 — **P20 已部署(M0 + M1 + 输入守卫)**
 
 - 部署目标:`C:\Program Files\Xournal++ Notebook`;安装版 `xournalpp.exe`
