@@ -7,7 +7,7 @@ Unicode true
 !include "x64.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.3.8-notebook.3"
+  !define APP_VERSION "1.3.8-notebook.5"
 !endif
 !ifndef SETUP_DIR
   !define SETUP_DIR "dist"
@@ -106,3 +106,4 @@ Section "Uninstall"
     Delete "$INSTDIR\Uninstall.exe"
     RMDir "$INSTDIR"
 SectionEnd
+
