@@ -474,6 +474,15 @@ public:
         }
         {
             std::lock_guard lock(renderMutex);
+            if (browserWs) {
+                // Ask Edge to close the whole browser tree (rendering page + GPU/renderer
+                // children). Killing only the launcher would leave the child processes behind.
+                const std::string closeCommand = "{\"id\":1,\"method\":\"Browser.close\"}";
+                size_t sent = 0;
+                curl_ws_send(browserWs, closeCommand.data(), closeCommand.size(), &sent, 0, CURLWS_TEXT);
+                curl_easy_cleanup(browserWs);
+                browserWs = nullptr;
+            }
             if (ws) {
                 curl_easy_cleanup(ws);
                 ws = nullptr;
@@ -627,6 +636,25 @@ private:
             return;
         }
 
+        // Keep a browser-level connection so shutdown can close Edge's whole process tree.
+        std::string versionJson;
+        if (httpGet("http://127.0.0.1:" + std::to_string(port) + "/json/version", versionJson)) {
+            std::string browserWsUrl = findBrowserWebSocket(versionJson);
+            if (!browserWsUrl.empty()) {
+                browserWs = curl_easy_init();
+                if (browserWs) {
+                    curl_easy_setopt(browserWs, CURLOPT_URL, browserWsUrl.c_str());
+                    curl_easy_setopt(browserWs, CURLOPT_CONNECT_ONLY, 2L);
+                    curl_easy_setopt(browserWs, CURLOPT_NOPROXY, "*");
+                    curl_easy_setopt(browserWs, CURLOPT_CONNECTTIMEOUT_MS, 5000L);
+                    if (curl_easy_perform(browserWs) != CURLE_OK) {
+                        curl_easy_cleanup(browserWs);
+                        browserWs = nullptr;
+                    }
+                }
+            }
+        }
+
         // Wait for the page's render function, and make the page background transparent.
         bool pageReady = false;
         for (int i = 0; i < 100; ++i) {
@@ -659,6 +687,27 @@ private:
             state = State::READY;
         }
         stateCv.notify_all();
+    }
+
+    auto findBrowserWebSocket(const std::string& json) -> std::string {
+        JsonParser* parser = json_parser_new();
+        GError* error = nullptr;
+        std::string result;
+        if (json_parser_load_from_data(parser, json.c_str(), static_cast<gssize>(json.size()), &error)) {
+            JsonNode* root = json_parser_get_root(parser);
+            if (root && JSON_NODE_HOLDS_OBJECT(root)) {
+                JsonObject* obj = json_node_get_object(root);
+                const char* ws = json_object_get_string_member_with_default(obj, "webSocketDebuggerUrl", "");
+                if (ws) {
+                    result = ws;
+                }
+            }
+        }
+        if (error) {
+            g_error_free(error);
+        }
+        g_object_unref(parser);
+        return result;
     }
 
     auto findPageTarget(const std::string& json, std::string& wsUrl) -> bool {
@@ -893,6 +942,7 @@ private:
 
     std::mutex renderMutex;
     CURL* ws = nullptr;
+    CURL* browserWs = nullptr;
     GSubprocess* process = nullptr;
     int nextId = 0;
 };
