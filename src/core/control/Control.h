@@ -13,6 +13,7 @@
 
 #include <atomic>    // for atomic
 #include <cstddef>   // for size_t
+#include <map>
 #include <memory>    // for unique_ptr
 #include <mutex>     // for mutex
 #include <optional>  // for optional
@@ -625,6 +626,8 @@ private:
     /// Keeps asynchronous Markdown render callbacks from touching a destroyed Control.
     std::shared_ptr<std::atomic_bool> markdownAlive = std::make_shared<std::atomic_bool>(true);
     std::atomic_bool markdownRenderInFlight{false};
+    /// Next vertical position for auto-flowed Markdown blocks, per page.
+    std::map<size_t, double> markdownPageCursor;
 
     /**
      * True while an EditSelection exists (its elements are detached from the page meanwhile).

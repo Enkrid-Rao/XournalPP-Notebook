@@ -2262,6 +2262,7 @@ void Control::fileLoaded(int scrollToPage) {
         zoom->setZoomFitMode(true);
     }
 
+    this->markdownPageCursor.clear();
     updateWindowTitle();
     win->getXournal()->forceUpdatePagenumbers();
     getCursor()->updateCursor();
@@ -2999,11 +3000,22 @@ void Control::insertMarkdownBlock(std::string png, int pxWidth, int pxHeight, in
     const double minX = margin;
     const double minY = margin;
     const double maxY = std::max(minY, pageHeight - height - margin);
-    (void)pasteX;  // A paragraph always starts at the text margin; only the vertical position follows the paste target.
-    // A Markdown block is a paragraph: align its left edge to the page text margin, and use the
-    // paste target only for the vertical position so the user never has to place formulas.
+    (void)pasteX;
+    (void)pasteY;
+    // A Markdown block is a paragraph: start at the text margin and flow after the existing page
+    // content. This is deterministic and avoids stacking new blocks on top of each other.
     image->setX(minX);
-    image->setY(std::clamp(pasteY - 20.0, minY, maxY));
+    double flowY = minY;
+    if (const auto it = this->markdownPageCursor.find(static_cast<size_t>(pageNr));
+        it != this->markdownPageCursor.end()) {
+        flowY = std::max(minY, it->second);
+    }
+    if (flowY + height > pageHeight - margin) {
+        // No room left in the automatic flow: start again at the top margin.
+        flowY = minY;
+    }
+    image->setY(flowY);
+    this->markdownPageCursor[static_cast<size_t>(pageNr)] = flowY + height + 12.0;
 
     this->undoRedo->addUndoAction(std::make_unique<InsertUndoAction>(page, layer, image.get()));
     auto* imagePtr = image.get();
