@@ -192,6 +192,12 @@ public:
     UndoActionPtr setFont(const XojFont& font);
 
     /**
+     * After an in-place content change (font size), refresh the selection rectangle and
+     * cached bounds, then repaint so the enlarged text is not clipped by the old selection.
+     */
+    void refreshBoundsAfterContentChange();
+
+    /**
      * Fills the undo item if the selection is deleted
      * the selection is cleared after
      */

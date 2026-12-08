@@ -438,6 +438,27 @@ auto EditSelection::setColor(Color color) -> UndoActionPtr { return this->conten
  */
 auto EditSelection::setFont(const XojFont& font) -> UndoActionPtr { return this->contents->setFont(font); }
 
+void EditSelection::refreshBoundsAfterContentChange() {
+    const auto bounds = this->contents->refreshBoundsAfterContentChange();
+    if (bounds.width <= 0 && bounds.height <= 0) {
+        return;
+    }
+    constexpr double PADDING = 12.;
+    this->snappedBounds = bounds;
+    this->x = bounds.x - PADDING;
+    this->y = bounds.y - PADDING;
+    this->width = bounds.width + 2 * PADDING;
+    this->height = bounds.height + 2 * PADDING;
+    // The contents' cached "original" bounds are the padded selection rectangle (see the
+    // constructor), not the bare element bounds. Keep them consistent so that finalizeSelection()
+    // does not interpret the padding as a scale request.
+    this->contents->updateCachedBounds(this->getRect(), this->snappedBounds);
+    this->updateMatrix();
+    if (this->view && this->view->getXournal()) {
+        this->view->getXournal()->repaintSelection(true);
+    }
+}
+
 /**
  * Fills de undo item if the selection is deleted
  * the selection is cleared after

@@ -3,6 +3,21 @@
 按时间倒序,每条记录「做了什么 / 验证了什么 / 下一个卡点」。
 
 ---
+## 2026-12-08 — **Heading 选择修复 + Markdown 管线重写决定**
+
+- **Heading 无法选中/文字被裁切的根因**:字号变化后没有刷新 `EditSelection` 的缓存边界;
+  `EditSelectionContents::setFont` 改变了文字尺寸,但选择框仍是旧尺寸,清理选择时
+  又按旧 `originalBounds` 缩放,导致文字被裁/被放大,命中区域不正确。
+  - 修复:字号变更后重算元素 union、同步选择框/`originalBounds/lastSnappedBounds`,
+    重绘扩大区域;`all` selftest **26/26**。
+- **P21 Markdown 判定不可用**:每次粘贴冷启动 Edge(1.5–2 s)、位置无锚点、结果不可编辑;
+  不再补洞。新方案 `fork/docs/17-markdown-rewrite.md`:
+  - 启动时预热 1 个 headless Edge,CDP over WebSocket(libcurl)常驻渲染;
+  - MarkdownBlock 锚定文本光标;无光标时 ghost 预览单击放置,无隐藏 fallback;
+  - 立即 placeholder,渲染完成原位替换;双击块编辑器原位替换,支持缓存。
+- 下一步:M0 渲染服务 spike + P21 菜单暂时移除。
+
+---
 ## 2026-12-07 — **P21 P1 已部署 + 1.3.8-notebook.6**
 
 - 部署到 `C:\Program Files\Xournal++ Notebook`:安装版 `xournalpp.exe`

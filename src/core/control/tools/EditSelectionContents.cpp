@@ -203,6 +203,35 @@ auto EditSelectionContents::setFill(int alphaPen, int alphaHighligther) -> UndoA
  * Sets the font of all containing text elements, return an undo action
  * (or nullptr if there are no Text elements)
  */
+auto EditSelectionContents::refreshBoundsAfterContentChange() -> xoj::util::Rectangle<double> {
+    bool first = true;
+    xoj::util::Rectangle<double> bounds{};
+    for (const Element* e: this->selected) {
+        const auto r = e->boundingRect();
+        if (first) {
+            bounds = r;
+            first = false;
+        } else {
+            const double minX = std::min(bounds.x, r.x);
+            const double minY = std::min(bounds.y, r.y);
+            const double maxX = std::max(bounds.x + bounds.width, r.x + r.width);
+            const double maxY = std::max(bounds.y + bounds.height, r.y + r.height);
+            bounds = xoj::util::Rectangle<double>(minX, minY, maxX - minX, maxY - minY);
+        }
+    }
+    if (!first) {
+        this->lastSnappedBounds = bounds;
+    }
+    return bounds;
+}
+
+void EditSelectionContents::updateCachedBounds(const xoj::util::Rectangle<double>& selectionBounds,
+                                               const xoj::util::Rectangle<double>& snappedBounds) {
+    this->originalBounds = selectionBounds;
+    this->lastBounds = selectionBounds;
+    this->lastSnappedBounds = snappedBounds;
+}
+
 auto EditSelectionContents::setFont(const XojFont& font) -> UndoActionPtr {
     double x1 = std::numeric_limits<double>::quiet_NaN();
     double x2 = std::numeric_limits<double>::quiet_NaN();

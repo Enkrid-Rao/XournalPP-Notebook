@@ -1,8 +1,9 @@
 # Markdown + KaTeX 粘贴块(P1 实现)
 
-> 状态(2026-12-07):已实现、部署到 Program Files,并随 **v1.3.8-notebook.6** 发布。入口:**编辑 → 粘贴为 Markdown (KaTeX)**
-> 或 **Ctrl+Shift+M**。把 VSCode 里写好的整段 Markdown(含 `$...$`)粘贴成一个
-> 整体块:文字和公式由块内部排版,公式不是独立元素,不需要手动摆放。
+> 状态(2026-12-07):已实现、部署到 Program Files,并随 **v1.3.8-notebook.6** 发布。
+> 入口:**编辑 → 粘贴为 Markdown (KaTeX)** / **Ctrl+Shift+M**。
+> **已被 `17-markdown-rewrite.md`(P22)取代**:每次粘贴冷启动 Edge、位置无锚点、结果不可编辑,
+> 下一构建将移除菜单入口,直到 M1 新管线完成。
 
 ## 1. 用户流程
 

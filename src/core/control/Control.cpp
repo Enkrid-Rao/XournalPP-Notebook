@@ -3235,7 +3235,13 @@ void Control::fontChanged(const XojFont& font) {
 
     if (this->win) {
         if (EditSelection* sel = this->win->getXournal()->getSelection(); sel) {
-            undoRedo->addUndoAction(UndoActionPtr(sel->setFont(font)));
+            UndoActionPtr undo = sel->setFont(font);
+            if (undo) {
+                undoRedo->addUndoAction(std::move(undo));
+                // The text got bigger/smaller: refresh the selection rectangle and repaint the
+                // enlarged area, otherwise the old bounds clip the glyphs and hit-testing.
+                sel->refreshBoundsAfterContentChange();
+            }
         }
     }
 

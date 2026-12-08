@@ -72,6 +72,17 @@ public:
     UndoActionPtr setFont(const XojFont& font);
 
     /**
+     * Recompute the selection bounds after an in-place content change (e.g. font size).
+     * Updates the cached original/last bounds so that clearing the selection does not scale
+     * the elements back to their old size.
+     */
+    auto refreshBoundsAfterContentChange() -> xoj::util::Rectangle<double>;
+
+    /// Update the cached original/last bounds after the selection rectangle changed.
+    void updateCachedBounds(const xoj::util::Rectangle<double>& selectionBounds,
+                            const xoj::util::Rectangle<double>& snappedBounds);
+
+    /**
      * Fills the undo item if the selection is deleted
      * the selection is cleared after
      */
