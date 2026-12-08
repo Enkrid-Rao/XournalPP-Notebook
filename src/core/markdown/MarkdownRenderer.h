@@ -36,6 +36,12 @@ public:
     static auto render(const std::string& markdown, int cssWidth, const std::string& textColor, int scale = 2)
             -> Result;
 
+    /// Start the persistent renderer in the background. Safe to call more than once.
+    static void prewarm();
+
+    /// Stop the persistent renderer (called when the application shuts down).
+    static void shutdown();
+
     /// True when the KaTeX assets and a Chromium-based browser are available.
     static bool isAvailable();
 

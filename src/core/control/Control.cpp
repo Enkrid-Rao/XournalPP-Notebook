@@ -283,42 +283,12 @@ auto findMarkdownTarget(Control* c) -> MarkdownTarget {
     MarkdownTarget target;
     const auto current = c->getCurrentPageNo();
     target.pageNr = current == npos ? 0 : current;
-
-    if (!c->getWindow() || !c->getWindow()->getXournal()) {
-        return target;
-    }
-    XournalView* xv = c->getWindow()->getXournal();
-    if (!xv->getWidget() || !gtk_widget_get_realized(xv->getWidget())) {
-        return target;
-    }
-
-    int wx = 0;
-    int wy = 0;
-    gtk_widget_get_pointer(xv->getWidget(), &wx, &wy);
-    const auto& views = xv->getViewPages();
-    for (size_t i = 0; i < views.size(); ++i) {
-        const XojPageView* view = views[i].get();
-        const double zoom = view->getZoom();
-        if (zoom <= 0) {
-            continue;
-        }
-        const double vx = view->getX();
-        const double vy = view->getY();
-        const double vw = view->getWidth() * zoom;
-        const double vh = view->getHeight() * zoom;
-        if (wx >= vx && wx < vx + vw && wy >= vy && wy < vy + vh) {
-            target.pageNr = i;
-            target.x = (wx - vx) / zoom;
-            target.y = (wy - vy) / zoom;
-            return target;
-        }
-    }
-
-    double x = 0;
-    double y = 0;
-    xv->getPasteTarget(x, y);
-    target.x = x;
-    target.y = y;
+    // A Markdown block is a paragraph, not a free-floating element: always start at the page's
+    // text margin. The previous implementation used the mouse Y coordinate, so the same paste
+    // could land anywhere depending on where the pointer happened to be; the user can drag the
+    // inserted block afterwards if a different position is wanted.
+    target.x = 0;
+    target.y = 0;
     return target;
 }
 
@@ -395,6 +365,13 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool di
     this->settings->load();
     this->loadPaletteFromSettings();
 
+    // Warm the persistent Markdown renderer in the background. It is only needed when the
+    // Markdown paste feature is used, but starting it lazily would put Edge's ~1.5 s cold start
+    // in the middle of the first paste.
+    if (!g_getenv("XOPP_DISABLE_MARKDOWN_PREWARM")) {
+        MarkdownRenderer::prewarm();
+    }
+
     this->pageTypes = new PageTypeHandler(gladeSearchPath);
 
 #ifdef ENABLE_AUDIO
@@ -443,6 +420,7 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool di
 
 Control::~Control() {
     this->markdownAlive->store(false);
+    MarkdownRenderer::shutdown();
     // Cancel any AutosaveJob completion idle that is still in flight before tearing down.
     if (this->autosaveLifetime) {
         this->autosaveLifetime->alive = false;

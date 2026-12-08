@@ -15,7 +15,11 @@
   - 启动时预热 1 个 headless Edge,CDP over WebSocket(libcurl)常驻渲染;
   - MarkdownBlock 锚定文本光标;无光标时 ghost 预览单击放置,无隐藏 fallback;
   - 立即 placeholder,渲染完成原位替换;双击块编辑器原位替换,支持缓存。
-- 下一步:M0 渲染服务 spike + P21 菜单暂时移除。
+- **M0 已实现**:持久 headless Edge + CDP over WebSocket(libcurl),启动时预热;
+  实测首次 105–155 ms、缓存命中 7–10 ms;渲染结果透明、公式正确。
+  - 位置改为**固定页边距锚点**,不再跟随鼠标;缓存 24 块。
+  - `all` selftest 26/26(禁用预热时)。
+- 下一步:M1 块编辑器/ghost 放置 + 打包验证。
 
 ---
 ## 2026-12-07 — **P21 P1 已部署 + 1.3.8-notebook.6**

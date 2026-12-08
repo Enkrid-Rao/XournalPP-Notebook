@@ -160,6 +160,9 @@ endif (ENABLE_PROFILING)
 
 pkg_check_modules(ExternalModules REQUIRED IMPORTED_TARGET ${pkg-module-spec})
 
+# Markdown/KaTeX rendering service: a single pre-warmed Edge instance driven through CDP.
+pkg_check_modules(MarkdownRenderModules REQUIRED IMPORTED_TARGET "libcurl;json-glib-1.0")
+
 find_package(ZLIB REQUIRED)
 find_package(Threads REQUIRED)
 
@@ -233,6 +236,7 @@ endif ()
 add_library(external_modules INTERFACE)
 target_link_libraries(external_modules INTERFACE
         PkgConfig::ExternalModules
+        PkgConfig::MarkdownRenderModules
         $<$<TARGET_EXISTS:Lua::lua>:Lua::lua>
         $<$<TARGET_EXISTS:PkgConfig::GtkSourceView>:PkgConfig::GtkSourceView>
         $<$<TARGET_EXISTS:PkgConfig::ExternalAudioModules>:PkgConfig::ExternalAudioModules>
